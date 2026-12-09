@@ -1,0 +1,6 @@
+{
+  "name": "Move Tic Tac",
+  "description": "A tactile 3D desk-object tic-tac-toe game where marks slide, shift, and collide across handcrafted tabletops.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
