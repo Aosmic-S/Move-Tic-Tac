@@ -82,112 +82,42 @@ function createSkyHorizonTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createHeroMonument(): THREE.Group {
-  // Dramatic red-enamel & steel drafting compass/finial landmark inspired by classic open-sky RPG title horizons
-  const group = new THREE.Group();
-
-  const redEnamel = new THREE.MeshStandardMaterial({
-    color: 0xb92b27,
-    roughness: 0.28,
-    metalness: 0.22,
-  });
-  const brushedSteel = new THREE.MeshStandardMaterial({
-    color: 0xd4d4d8,
-    roughness: 0.25,
-    metalness: 0.65,
-  });
-  const darkCore = new THREE.MeshStandardMaterial({
-    color: 0x18181b,
-    roughness: 0.55,
-    metalness: 0.2,
-  });
-  const glassRingMat = new THREE.MeshStandardMaterial({
-    color: 0xbae6fd,
-    emissive: 0x38bdf8,
-    emissiveIntensity: 0.35,
-    roughness: 0.12,
-    metalness: 0.15,
-    transparent: true,
-    opacity: 0.72,
-  });
-
-  // Main upright spine planted into the desk
-  const mainBeam = new THREE.Mesh(
-    new THREE.BoxGeometry(0.16, 1.85, 0.08),
-    redEnamel,
-  );
-  mainBeam.position.set(0, 0.92, 0);
-  group.add(mainBeam);
-
-  // Parallel twin caliper strut
-  const twinStrut = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 1.45, 0.06),
-    redEnamel,
-  );
-  twinStrut.position.set(0.13, 0.72, 0.02);
-  twinStrut.rotation.z = 0.07;
-  group.add(twinStrut);
-
-  // Iconic circular ring guard midway up
-  const outerRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.28, 0.065, 16, 36),
-    redEnamel,
-  );
-  outerRing.position.set(0.04, 1.12, 0);
-  group.add(outerRing);
-
-  const innerRim = new THREE.Mesh(
-    new THREE.TorusGeometry(0.21, 0.022, 12, 32),
-    brushedSteel,
-  );
-  innerRim.position.set(0.04, 1.12, 0);
-  group.add(innerRim);
-
-  const innerCore = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.19, 0.19, 0.03, 28),
-    glassRingMat,
-  );
-  innerCore.rotation.x = Math.PI / 2;
-  innerCore.position.set(0.04, 1.12, 0);
-  group.add(innerCore);
-
-  // Upper drafting arm & pivot hinge finial
-  const upperArm = new THREE.Mesh(
-    new THREE.BoxGeometry(0.11, 0.92, 0.075),
-    redEnamel,
-  );
-  upperArm.position.set(-0.08, 1.82, 0);
-  upperArm.rotation.z = 0.24;
-  group.add(upperArm);
-
-  const pivotHead = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.09, 0.09, 0.13, 20),
-    brushedSteel,
-  );
-  pivotHead.rotation.x = Math.PI / 2;
-  pivotHead.position.set(-0.19, 2.24, 0);
-  group.add(pivotHead);
-
-  const screwCap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.045, 0.045, 0.16, 16),
-    darkCore,
-  );
-  screwCap.rotation.x = Math.PI / 2;
-  screwCap.position.set(-0.19, 2.24, 0);
-  group.add(screwCap);
-
-  // Brass collar near planted base
-  const baseCollar = new THREE.Mesh(
-    new THREE.BoxGeometry(0.28, 0.14, 0.12),
-    brushedSteel,
-  );
-  baseCollar.position.set(0.03, 0.14, 0);
-  group.add(baseCollar);
-
-  group.rotation.z = -0.14;
-  group.rotation.y = -0.18;
-  return group;
+interface ShowcaseActor {
+  id: DeskObjectId;
+  owner: PlayerId;
+  group: THREE.Group;
+  shadow: THREE.Mesh;
+  cell: CellIndex;
 }
+
+interface ShowcaseMoveStep {
+  actorIndex: number;
+  from: CellIndex;
+  to: CellIndex;
+}
+
+const SHOWCASE_INITIAL_CAST: Array<{
+  id: DeskObjectId;
+  owner: PlayerId;
+  cell: CellIndex;
+}> = [
+  { id: 'eraser', owner: 'P1', cell: 0 },
+  { id: 'marble', owner: 'P2', cell: 2 },
+  { id: 'sharpener', owner: 'P1', cell: 6 },
+  { id: 'pen_cap', owner: 'P2', cell: 8 },
+];
+
+const SHOWCASE_CHOREOGRAPHY: ShowcaseMoveStep[] = [
+  { actorIndex: 0, from: 0, to: 1 },
+  { actorIndex: 3, from: 8, to: 5 },
+  { actorIndex: 1, from: 2, to: 4 },
+  { actorIndex: 2, from: 6, to: 3 },
+  { actorIndex: 0, from: 1, to: 0 },
+  { actorIndex: 3, from: 5, to: 8 },
+  { actorIndex: 1, from: 4, to: 2 },
+  { actorIndex: 2, from: 3, to: 6 },
+];
+
 
 interface PieceAnimState {
   pieceId: string;
@@ -238,7 +168,7 @@ const _bgMatchColor = new THREE.Color(0x0e0e0f);
 const _fogMatchColor = new THREE.Color(0x0e0e0f);
 
 const HOME_BACKDROP_URL =
-  '/src/assets/images/home_horizon_backdrop_1796835293314.jpg';
+  '/src/assets/images/nostalgic_classroom_sunset_1796838253407.jpg';
 
 export function BoardScene({
   mode,
@@ -331,19 +261,19 @@ export function BoardScene({
 
     const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 70);
     const currentCamPos = new THREE.Vector3(
-      initIsShowcase ? -1.15 : 0,
-      initIsShowcase ? 1.52 : 6.8,
-      initIsShowcase ? 6.2 : 4.6,
+      initIsShowcase ? -1.75 : 0,
+      initIsShowcase ? 2.65 : 6.8,
+      initIsShowcase ? 6.35 : 4.6,
     );
     const currentLookAt = new THREE.Vector3(
-      initIsShowcase ? 0.08 : 0,
-      initIsShowcase ? 0.78 : 0,
-      initIsShowcase ? -0.4 : 0.15,
+      initIsShowcase ? -1.18 : 0,
+      initIsShowcase ? 0.18 : 0,
+      initIsShowcase ? 0.04 : 0.15,
     );
     camera.position.copy(currentCamPos);
     camera.lookAt(currentLookAt);
 
-    // 3-point warm/cool tabletop lighting
+    // 3-point warm/cool tabletop lighting + golden showcase rim backlight
     const keyLight = new THREE.DirectionalLight(0xfff0d6, 2.35);
     keyLight.position.set(3.8, 6.8, 3.2);
     keyLight.castShadow = !isSoftwareGl;
@@ -358,11 +288,11 @@ export function BoardScene({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x261d17, 0.9);
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x261d17, 0.92);
     scene.add(hemi);
 
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.78);
-    rimLight.position.set(-4.2, 3.0, -3.5);
+    const rimLight = new THREE.DirectionalLight(0xfde68a, 0.95);
+    rimLight.position.set(-4.4, 3.2, -3.8);
     scene.add(rimLight);
 
     // Studio tabletop apron extending beneath so board feels grounded during matches
@@ -445,19 +375,24 @@ export function BoardScene({
         m.receiveShadow = true;
       }
     });
-    scene.add(pencilGroup);
+    boardGroup.add(pencilGroup);
 
-    // Hero Showcase Monument (only shown in Home horizon mode)
-    const heroMonument = createHeroMonument();
-    heroMonument.position.set(0.45, -0.02, -0.22);
-    heroMonument.traverse((m) => {
-      if (m instanceof THREE.Mesh) {
-        m.castShadow = !isSoftwareGl;
-        m.receiveShadow = true;
-      }
+    // Subtle glowing target ring attached to boardGroup for showcase demo slide previews
+    const showcaseRingGeo = new THREE.RingGeometry(0.45, 0.51, 36);
+    showcaseRingGeo.rotateX(-Math.PI / 2);
+    const showcaseRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfde68a,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
-    heroMonument.visible = initIsShowcase;
-    scene.add(heroMonument);
+    const showcaseTargetRing = new THREE.Mesh(showcaseRingGeo, showcaseRingMat);
+    showcaseTargetRing.position.set(0, 0.022, 0);
+    showcaseTargetRing.visible = false;
+    boardGroup.add(showcaseTargetRing);
 
     // Zero-GC Pooled Particle Ring Buffer (InstancedMesh)
     const particleGeo = new THREE.OctahedronGeometry(0.06, 0);
@@ -566,7 +501,7 @@ export function BoardScene({
           2.2 + Math.random() * 2.5,
           0.45 + Math.random() * 0.55,
           0.02,
-          i % 3 === 0 ? 0xfef3c7 : 0xe0f2fe,
+          i % 3 === 0 ? 0xfdba74 : 0xfef3c7,
         );
       }
     }
@@ -719,8 +654,15 @@ export function BoardScene({
 
     const activePieces = new Map<string, PieceAnimState>();
     const vanishingPieces: VanishingPieceState[] = [];
-    const showcaseGroups: THREE.Group[] = [];
+    const showcaseActors: ShowcaseActor[] = [];
+    let showcaseStepIndex = 0;
+    let showcaseStepTime = 0;
+    let showcaseBurstFired = false;
     let hoveredCell: CellIndex | null = null;
+    let pointerParallaxX = 0;
+    let pointerParallaxY = 0;
+    let targetParallaxX = 0;
+    let targetParallaxY = 0;
     let winBarProgress = 0;
     let winBarTargetLength = 0;
     let lastTurnCountSeen = -1;
@@ -731,32 +673,45 @@ export function BoardScene({
     let ambientMoteTimer = 0;
 
     function clearShowcasePieces() {
-      for (const g of showcaseGroups) {
-        scene.remove(g);
-        disposeObject3D(g);
+      for (const actor of showcaseActors) {
+        boardGroup.remove(actor.group);
+        boardGroup.remove(actor.shadow);
+        disposeObject3D(actor.group);
+        disposeObject3D(actor.shadow);
       }
-      showcaseGroups.length = 0;
+      showcaseActors.length = 0;
+      showcaseTargetRing.visible = false;
     }
 
     function buildShowcasePieces() {
       clearShowcasePieces();
-      const samples: Array<{
-        id: DeskObjectId;
-        owner: PlayerId;
-        cell: CellIndex;
-      }> = [
-        { id: 'eraser', owner: 'P1', cell: 0 },
-        { id: 'marble', owner: 'P2', cell: 2 },
-        { id: 'sharpener', owner: 'P1', cell: 6 },
-        { id: 'pen_cap', owner: 'P2', cell: 8 },
-      ];
-      for (const s of samples) {
+      showcaseStepIndex = 0;
+      showcaseStepTime = 0;
+      showcaseBurstFired = false;
+      for (const s of SHOWCASE_INITIAL_CAST) {
         const g = createDeskObjectGroup(s.id, s.owner, isSoftwareGl);
         const { x, z } = cellToWorld(s.cell);
         g.position.set(x, 0, z);
         g.rotation.y = s.cell * 0.45;
-        scene.add(g);
-        showcaseGroups.push(g);
+        const shadow = new THREE.Mesh(
+          shadowDiscGeo,
+          new THREE.MeshBasicMaterial({
+            map: contactShadowTex,
+            transparent: true,
+            opacity: 0.44,
+            depthWrite: false,
+          }),
+        );
+        shadow.position.set(x, 0.012, z);
+        boardGroup.add(shadow);
+        boardGroup.add(g);
+        showcaseActors.push({
+          id: s.id,
+          owner: s.owner,
+          group: g,
+          shadow,
+          cell: s.cell,
+        });
       }
     }
 
@@ -778,7 +733,7 @@ export function BoardScene({
         lastWinningLineKey = '';
         lastTurnCountSeen = -1;
         if (props.mode === 'showcase') {
-          if (showcaseGroups.length === 0) {
+          if (showcaseActors.length === 0) {
             buildShowcasePieces();
           }
         } else {
@@ -1024,6 +979,13 @@ export function BoardScene({
 
     let lastMoveCheck = 0;
     const onPointerMove = (e: PointerEvent) => {
+      if (latestPropsRef.current.mode === 'showcase') {
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          targetParallaxX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+          targetParallaxY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        }
+      }
       if (!latestPropsRef.current.interactive) {
         if (hoveredCell !== null) {
           hoveredCell = null;
@@ -1155,15 +1117,36 @@ export function BoardScene({
       boardGroup.visible = !isBackdropOnly;
       pencilGroup.visible = !isBackdropOnly;
 
-      // Animate Hero Monument in showcase mode
+      // Smooth pointer parallax for showcase framing
+      const parallaxDamp = props.reducedMotion ? 1 : 1 - Math.exp(-4.5 * dt);
+      if (isShowcase && !props.reducedMotion) {
+        pointerParallaxX += (targetParallaxX - pointerParallaxX) * parallaxDamp;
+        pointerParallaxY += (targetParallaxY - pointerParallaxY) * parallaxDamp;
+      } else {
+        pointerParallaxX += (0 - pointerParallaxX) * parallaxDamp;
+        pointerParallaxY += (0 - pointerParallaxY) * parallaxDamp;
+      }
+
+      // Cinematic showcase turntable rotation, float, and heroic orbit camera
       if (isShowcase) {
-        heroMonument.visible = true;
         if (!props.reducedMotion) {
-          heroMonument.position.y = -0.02 + Math.sin(elapsed * 1.4) * 0.025;
-          heroMonument.rotation.y = -0.18 + Math.sin(elapsed * 0.55) * 0.06;
+          boardGroup.rotation.y = -0.52 + elapsed * 0.24;
+          boardGroup.rotation.x = 0.13 + Math.sin(elapsed * 0.48) * 0.065;
+          boardGroup.rotation.z = -0.055 + Math.cos(elapsed * 0.38) * 0.045;
+          boardGroup.position.set(0, 0.2 + Math.sin(elapsed * 0.9) * 0.075, 0);
+        } else {
+          boardGroup.rotation.set(0.12, -0.48, -0.04);
+          boardGroup.position.set(0, 0.2, 0);
         }
       } else {
-        heroMonument.visible = false;
+        boardGroup.rotation.set(0, 0, 0);
+        if (boardJoltTimer > 0 && !props.reducedMotion) {
+          boardJoltTimer = Math.max(0, boardJoltTimer - dt);
+          const s = Math.sin((boardJoltTimer / 0.28) * Math.PI);
+          boardGroup.position.set(boardJoltX * s, 0, boardJoltZ * s);
+        } else {
+          boardGroup.position.set(0, 0, 0);
+        }
       }
 
       // Target camera pose
@@ -1175,21 +1158,26 @@ export function BoardScene({
       let lookZ = 0.12;
 
       if (isShowcase) {
-        const mobileXBias = aspect < 1 ? -0.35 : 0;
-        if (!props.reducedMotion) {
-          targetCamX = -1.15 + mobileXBias + Math.sin(elapsed * 0.32) * 0.25;
-          targetCamY = (1.52 + Math.sin(elapsed * 0.45) * 0.08) * distScale;
-          targetCamZ = 6.15 * distScale;
-          lookX = 0.08 + mobileXBias * 0.7;
-          lookY = 0.78;
-          lookZ = -0.4;
+        if (aspect < 1) {
+          // Mobile portrait: pull back and shift lookY upward so the rotating board sits cleanly in the lower half below the menu
+          const sweep = props.reducedMotion ? 0 : Math.sin(elapsed * 0.32) * 0.45;
+          targetCamX = -0.1 + sweep;
+          targetCamY = (3.65 + (props.reducedMotion ? 0 : Math.sin(elapsed * 0.42) * 0.35)) * distScale;
+          targetCamZ = (7.15 + (props.reducedMotion ? 0 : Math.cos(elapsed * 0.28) * 0.35)) * distScale;
+          lookX = 0;
+          lookY = 1.9;
+          lookZ = 0.05;
         } else {
-          targetCamX = -1.1 + mobileXBias;
-          targetCamY = 1.55 * distScale;
-          targetCamZ = 6.1 * distScale;
-          lookX = 0.08 + mobileXBias * 0.7;
-          lookY = 0.78;
-          lookZ = -0.4;
+          // Desktop/Landscape: sweeping cinematic three-quarter camera placing the rotating board cleanly on the right flank
+          const orbitSwing = props.reducedMotion ? 0 : Math.sin(elapsed * 0.28) * 0.65;
+          const craneElevation = props.reducedMotion ? 0 : Math.sin(elapsed * 0.36) * 0.55;
+          const dollyWave = props.reducedMotion ? 0 : Math.cos(elapsed * 0.24) * 0.48;
+          targetCamX = -1.75 + orbitSwing + pointerParallaxX * 0.42;
+          targetCamY = 2.65 + craneElevation - pointerParallaxY * 0.26;
+          targetCamZ = 6.35 + dollyWave;
+          lookX = -1.18 + pointerParallaxX * 0.12;
+          lookY = 0.18;
+          lookZ = 0.04;
         }
       } else if (props.cameraView === 'top') {
         targetCamX = 0;
@@ -1217,15 +1205,6 @@ export function BoardScene({
       }
       camera.lookAt(currentLookAt);
 
-      // Shifting board jolt
-      if (boardJoltTimer > 0 && !props.reducedMotion) {
-        boardJoltTimer = Math.max(0, boardJoltTimer - dt);
-        const s = Math.sin((boardJoltTimer / 0.28) * Math.PI);
-        boardGroup.position.set(boardJoltX * s, 0, boardJoltZ * s);
-      } else {
-        boardGroup.position.set(0, 0, 0);
-      }
-
       const camStillMoving =
         Math.abs(targetCamX - currentCamPos.x) +
           Math.abs(targetCamY - currentCamPos.y) +
@@ -1247,11 +1226,125 @@ export function BoardScene({
         cameraTrauma > 0 ||
         (hasInteractivePulse && !props.reducedMotion);
 
-      // Gentle sway on showcase pieces
-      if (isShowcase && !props.reducedMotion) {
-        for (let i = 0; i < showcaseGroups.length; i++) {
-          showcaseGroups[i].rotation.y = i * 0.45 + Math.sin(elapsed * 0.9 + i) * 0.12;
+      // Choreographed live sliding pieces on the rotating homescreen board
+      if (isShowcase && showcaseActors.length > 0) {
+        if (props.reducedMotion) {
+          showcaseTargetRing.visible = false;
+          for (let i = 0; i < showcaseActors.length; i++) {
+            const actor = showcaseActors[i];
+            const wPos = cellToWorld(actor.cell);
+            actor.group.position.set(wPos.x, 0, wPos.z);
+            actor.group.rotation.set(0, i * 0.45, 0);
+            actor.group.scale.set(1, 1, 1);
+            actor.shadow.position.set(wPos.x, 0.012, wPos.z);
+            actor.shadow.scale.setScalar(1);
+          }
+        } else {
+          const stepDur = 1.9;
+          const slideDur = 0.58;
+          showcaseStepTime += dt;
+          if (showcaseStepTime >= stepDur) {
+            showcaseStepTime -= stepDur;
+            const finishedStep = SHOWCASE_CHOREOGRAPHY[showcaseStepIndex];
+            const finishedActor = showcaseActors[finishedStep.actorIndex];
+            if (finishedActor) {
+              finishedActor.cell = finishedStep.to;
+            }
+            showcaseStepIndex =
+              (showcaseStepIndex + 1) % SHOWCASE_CHOREOGRAPHY.length;
+            showcaseBurstFired = false;
+          }
+
+          const step = SHOWCASE_CHOREOGRAPHY[showcaseStepIndex];
+          const fromPos = cellToWorld(step.from);
+          const toPos = cellToWorld(step.to);
+          const isSliding = showcaseStepTime < slideDur;
+
+          if (isSliding) {
+            showcaseTargetRing.visible = true;
+            showcaseTargetRing.position.set(toPos.x, 0.022, toPos.z);
+            showcaseRingMat.color.setHex(
+              showcaseActors[step.actorIndex]?.owner === 'P2'
+                ? 0x60a5fa
+                : 0xfde68a,
+            );
+            showcaseRingMat.opacity =
+              0.75 * Math.sin((showcaseStepTime / slideDur) * Math.PI);
+          } else {
+            showcaseTargetRing.visible = false;
+            if (!showcaseBurstFired) {
+              showcaseBurstFired = true;
+              const landingActor = showcaseActors[step.actorIndex];
+              if (landingActor) {
+                boardGroup.updateMatrixWorld();
+                _vecA.set(toPos.x, 0.06, toPos.z);
+                boardGroup.localToWorld(_vecA);
+                emitBurst(
+                  _vecA.x,
+                  _vecA.y,
+                  _vecA.z,
+                  8,
+                  1.25,
+                  landingActor.owner === 'P2' ? 0x60a5fa : 0xfde68a,
+                  1.3,
+                  0.7,
+                  -3.8,
+                );
+              }
+            }
+          }
+
+          for (let i = 0; i < showcaseActors.length; i++) {
+            const actor = showcaseActors[i];
+            if (i === step.actorIndex) {
+              if (isSliding) {
+                const rawT = showcaseStepTime / slideDur;
+                const ease = 1 - Math.pow(1 - rawT, 3);
+                const nx = fromPos.x + (toPos.x - fromPos.x) * ease;
+                const nz = fromPos.z + (toPos.z - fromPos.z) * ease;
+                const arc = Math.sin(rawT * Math.PI) * 0.34;
+                actor.group.position.set(nx, arc, nz);
+                actor.group.rotation.set(
+                  actor.id === 'marble' ? rawT * Math.PI * 1.8 : Math.sin(rawT * Math.PI) * 0.22,
+                  i * 0.45 + rawT * Math.PI * 0.65,
+                  0,
+                );
+                actor.group.scale.set(1, 1, 1);
+                actor.shadow.position.set(nx, 0.012, nz);
+                actor.shadow.scale.setScalar(Math.max(0.65, 1 - arc * 0.7));
+              } else {
+                const settleT = Math.min(1, (showcaseStepTime - slideDur) / 0.28);
+                const damp =
+                  settleT < 1
+                    ? Math.exp(-7 * settleT) * Math.sin(settleT * Math.PI * 2.5)
+                    : 0;
+                actor.group.position.set(toPos.x, 0, toPos.z);
+                actor.group.rotation.set(
+                  0,
+                  i * 0.45 + Math.sin(elapsed * 0.9 + i) * 0.14,
+                  0,
+                );
+                actor.group.scale.set(1 + damp * 0.16, 1 - damp * 0.22, 1 + damp * 0.16);
+                actor.shadow.position.set(toPos.x, 0.012, toPos.z);
+                actor.shadow.scale.setScalar(1);
+              }
+            } else {
+              const wPos = cellToWorld(actor.cell);
+              const bob = Math.sin(elapsed * 1.8 + i * 1.4) * 0.014;
+              actor.group.position.set(wPos.x, Math.max(0, bob), wPos.z);
+              actor.group.rotation.set(
+                0,
+                i * 0.45 + Math.sin(elapsed * 0.9 + i) * 0.14,
+                0,
+              );
+              actor.group.scale.set(1, 1, 1);
+              actor.shadow.position.set(wPos.x, 0.012, wPos.z);
+              actor.shadow.scale.setScalar(1);
+            }
+          }
         }
+      } else {
+        showcaseTargetRing.visible = false;
       }
 
       // Emit ambient horizon motes across horizon backdrop states
@@ -1269,7 +1362,7 @@ export function BoardScene({
             2.8 + Math.random() * 1.8,
             0.42 + Math.random() * 0.48,
             0.015,
-            Math.random() > 0.4 ? 0xfef3c7 : 0xe0f2fe,
+            Math.random() > 0.35 ? 0xfde68a : 0xfdba74,
           );
         }
       }
@@ -1617,7 +1710,8 @@ export function BoardScene({
       shadowDiscGeo.dispose();
       particleGeo.dispose();
       particleMat.dispose();
-      disposeObject3D(heroMonument);
+      showcaseRingGeo.dispose();
+      showcaseRingMat.dispose();
       disposeObject3D(boardGroup);
       disposeObject3D(underDesk);
       disposeObject3D(pencilGroup);
@@ -1666,7 +1760,7 @@ export function BoardScene({
         className="relative w-full h-full flex flex-col items-center justify-center p-6 overflow-hidden"
         style={{
           background:
-            'linear-gradient(180deg, #35578d 0%, #5c81b5 58%, #4c6449 100%)',
+            'linear-gradient(180deg, #171e2d 0%, #2d2635 58%, #3b2a22 100%)',
         }}
         data-testid="webgl-fallback"
       >
@@ -1737,10 +1831,10 @@ export function BoardScene({
       className="relative w-full h-full overflow-hidden"
       style={{
         background:
-          'linear-gradient(180deg, #35578d 0%, #5c81b5 58%, #4c6449 100%)',
+          'linear-gradient(180deg, #171e2d 0%, #2d2635 58%, #3b2a22 100%)',
       }}
     >
-      {/* Shared Illustrated Horizon Backdrop across the entire app */}
+      {/* Shared Nostalgic Classroom Sunset Backdrop across the entire app */}
       <img
         src={HOME_BACKDROP_URL}
         alt=""
@@ -1756,10 +1850,10 @@ export function BoardScene({
         style={{
           background:
             mode === 'showcase'
-              ? 'linear-gradient(90deg, rgba(11, 20, 38, 0.56) 0%, rgba(11, 20, 38, 0.24) 44%, rgba(11, 20, 38, 0) 76%)'
+              ? 'linear-gradient(90deg, rgba(12, 16, 26, 0.42) 0%, rgba(12, 16, 26, 0.16) 44%, rgba(12, 16, 26, 0) 76%)'
               : mode === 'backdrop'
-                ? 'linear-gradient(180deg, rgba(11, 20, 38, 0.45) 0%, rgba(11, 20, 38, 0.25) 50%, rgba(11, 20, 38, 0.48) 100%)'
-                : 'linear-gradient(180deg, rgba(11, 20, 38, 0.42) 0%, rgba(11, 20, 38, 0.08) 48%, rgba(11, 20, 38, 0.36) 100%)',
+                ? 'linear-gradient(180deg, rgba(12, 16, 26, 0.44) 0%, rgba(12, 16, 26, 0.24) 50%, rgba(12, 16, 26, 0.48) 100%)'
+                : 'linear-gradient(180deg, rgba(12, 16, 26, 0.42) 0%, rgba(12, 16, 26, 0.12) 48%, rgba(12, 16, 26, 0.36) 100%)',
         }}
       />
 

@@ -3,7 +3,7 @@ services:
     name: move-tic-tac-server
     runtime: node
     plan: free
-    buildCommand: npm install --include=dev && npm run build:server
+    buildCommand: npm install --include=dev --legacy-peer-deps && npm run build:server
     startCommand: npm run start:render
     healthCheckPath: /health
     envVars:
@@ -20,7 +20,7 @@ services:
   - type: web
     name: move-tic-tac-client
     runtime: static
-    buildCommand: npm install --include=dev && npm run build:render-client
+    buildCommand: npm install --include=dev --legacy-peer-deps && npm run build:render-client
     staticPublishPath: dist
     headers:
       - path: /runtime-config.js

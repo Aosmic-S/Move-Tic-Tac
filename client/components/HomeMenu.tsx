@@ -181,8 +181,8 @@ export function HomeMenu({
         </motion.div>
       </header>
 
-      {/* Mid-Left Vertical Floating Menu (inspired by open-horizon game title screens) */}
-      <main className="my-auto flex flex-col justify-center">
+      {/* Mid-Left Vertical Floating Menu (upper sky on mobile, mid-left on desktop) */}
+      <main className="mt-6 mb-auto sm:my-auto flex flex-col justify-center">
         <AnimatePresence mode="wait">
           {!isDrawerOpen ? (
             <motion.nav

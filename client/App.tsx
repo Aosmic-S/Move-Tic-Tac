@@ -863,7 +863,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={profile.reducedMotion ? 'always' : 'user'}>
-      <div className="relative w-full h-full bg-[#35578d] overflow-hidden">
+      <div className="relative w-full h-full bg-[#171e2d] overflow-hidden">
         {/* Persistent 3D Tabletop Canvas + Illustrated Horizon Backdrop */}
         <BoardScene
           mode={
