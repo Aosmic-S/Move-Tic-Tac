@@ -28,12 +28,14 @@ function playSequence(
 
 describe('Move Tic Tac - Shared Rules Engine', () => {
   describe('initial state & defaults', () => {
-    it('starts with optional flags OFF by default and empty 3x3 board', () => {
+    it('starts with optional variant flags OFF and noWinOnPlacement ON by default', () => {
       const state = createInitialState();
       expect(DEFAULT_RULES_CONFIG.vanishingMarks).toBe(false);
       expect(DEFAULT_RULES_CONFIG.shiftingBoard).toBe(false);
+      expect(DEFAULT_RULES_CONFIG.noWinOnPlacement).toBe(true);
       expect(state.config.vanishingMarks).toBe(false);
       expect(state.config.shiftingBoard).toBe(false);
+      expect(state.config.noWinOnPlacement).toBe(true);
       expect(state.board).toHaveLength(9);
       expect(state.board.every((c) => c === null)).toBe(true);
       expect(state.currentPlayer).toBe('P1');
@@ -156,7 +158,7 @@ describe('Move Tic Tac - Shared Rules Engine', () => {
         const allCells: CellIndex[] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
         const p2Cells = allCells.filter((cell) => !line.includes(cell));
 
-        const state = playSequence(createInitialState(), [
+        const state = playSequence(createInitialState({ noWinOnPlacement: false }), [
           { type: 'place', to: a },
           { type: 'place', to: p2Cells[0] },
           { type: 'place', to: b },
@@ -186,6 +188,55 @@ describe('Move Tic Tac - Shared Rules Engine', () => {
       expect(state.status).toBe('won');
       expect(state.winner).toBe('P1');
       expect(state.winningLine).toEqual([0, 1, 2]);
+    });
+  });
+
+  describe('rule: noWinOnPlacement', () => {
+    it('prevents connecting 3 in a row during placement by default, while allowing movement-phase wins', () => {
+      let state = playSequence(createInitialState(), [
+        { type: 'place', to: 0 }, // P1
+        { type: 'place', to: 3 }, // P2
+        { type: 'place', to: 1 }, // P1
+        { type: 'place', to: 6 }, // P2
+      ]);
+
+      // Cell 2 would complete [0, 1, 2] during placement -> must be blocked!
+      const blocked = validateMove(state, { type: 'place', to: 2 });
+      expect(blocked.valid).toBe(false);
+      expect(applyMove(state, { type: 'place', to: 2 }).ok).toBe(false);
+      expect(getLegalMoves(state)).not.toContainEqual({ type: 'place', to: 2 });
+
+      // Placing elsewhere (e.g. cell 5) succeeds, then P2 places at 7
+      state = playSequence(state, [
+        { type: 'place', to: 5 }, // P1 has 0, 1, 5
+        { type: 'place', to: 7 }, // P2 has 3, 6, 7
+      ]);
+      expect(getTurnPhase(state)).toBe('movement');
+
+      // In movement phase, P1 CAN slide 5 -> 2 to complete [0, 1, 2] and win!
+      state = playSequence(state, [{ type: 'move', from: 5, to: 2 }]);
+      expect(state.status).toBe('won');
+      expect(state.winner).toBe('P1');
+      expect(state.winningLine).toEqual([0, 1, 2]);
+    });
+
+    it('blocks winning placements even when oldest mark vanishes under vanishingMarks + noWinOnPlacement', () => {
+      const state = playSequence(
+        createInitialState({ vanishingMarks: true, noWinOnPlacement: true }),
+        [
+          { type: 'place', to: 6 }, // P1 oldest -> will vanish on P1's 4th
+          { type: 'place', to: 3 }, // P2
+          { type: 'place', to: 0 }, // P1
+          { type: 'place', to: 4 }, // P2
+          { type: 'place', to: 1 }, // P1
+          { type: 'place', to: 8 }, // P2
+        ],
+      );
+      // Placing at 2 would vanish 6 and leave [0, 1, 2] -> blocked!
+      expect(validateMove(state, { type: 'place', to: 2 }).valid).toBe(false);
+      expect(getLegalMoves(state)).not.toContainEqual({ type: 'place', to: 2 });
+      // Non-connecting empty cell 5 is allowed
+      expect(validateMove(state, { type: 'place', to: 5 }).valid).toBe(true);
     });
   });
 
@@ -275,8 +326,11 @@ describe('Move Tic Tac - Shared Rules Engine', () => {
       expect(res2.state.lastMove?.vanished?.cell).toBe(1);
     });
 
-    it('can win on placement while oldest piece vanishes', () => {
-      let state = createInitialState({ vanishingMarks: true });
+    it('can win on placement while oldest piece vanishes when noWinOnPlacement is off', () => {
+      let state = createInitialState({
+        vanishingMarks: true,
+        noWinOnPlacement: false,
+      });
       state = playSequence(state, [
         { type: 'place', to: 6 }, // P1 oldest -> will vanish on P1's 4th
         { type: 'place', to: 3 }, // P2
@@ -326,7 +380,11 @@ describe('Move Tic Tac - Shared Rules Engine', () => {
     });
 
     it('awards immediate win before shifting if the move completes a line on turn N', () => {
-      let state = createInitialState({ shiftingBoard: true, shiftInterval: 5 });
+      let state = createInitialState({
+        shiftingBoard: true,
+        shiftInterval: 5,
+        noWinOnPlacement: false,
+      });
       state = playSequence(state, [
         { type: 'place', to: 0 }, // 1: P1
         { type: 'place', to: 3 }, // 2: P2

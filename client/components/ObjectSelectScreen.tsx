@@ -55,15 +55,15 @@ export function ObjectSelectScreen({
       animate={{ opacity: 1, y: 0 }}
       exit={reducedMotion ? undefined : { opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-      className="fixed inset-0 z-30 flex flex-col bg-[#0e0e0f] text-zinc-100 overflow-y-auto"
+      className="fixed inset-0 z-30 flex flex-col bg-[#0a1528]/35 text-[#faf6d8] overflow-y-auto"
       data-testid="object-select-screen"
     >
-      {/* Top bar */}
-      <header className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-zinc-800/80">
+      {/* Floating Top Bar matching Homescreen Header */}
+      <header className="flex items-center justify-between px-5 sm:px-10 py-4">
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex items-center gap-1.5 text-sm text-zinc-300 hover:text-white px-2.5 py-1.5 rounded-lg border border-zinc-800 bg-[#151518] transition-transform active:scale-95"
+          className="inline-flex items-center gap-1.5 font-display-marker text-base sm:text-lg tracking-wider text-[#faf6d8] hover:text-[#fde68a] menu-item-shadow px-2 py-1 rounded-md transition-transform active:scale-95 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           Back
@@ -76,16 +76,16 @@ export function ObjectSelectScreen({
               : { scale: 1 }
           }
           transition={{ repeat: secondsLeft <= 5 ? Infinity : 0, duration: 0.7 }}
-          className="flex items-center gap-2"
+          className="flex items-center gap-2 menu-item-shadow"
         >
           <Clock
             className={`w-4 h-4 ${
-              secondsLeft <= 5 ? 'text-red-400' : 'text-amber-400'
+              secondsLeft <= 5 ? 'text-red-300' : 'text-[#fde68a]'
             }`}
           />
           <span
-            className={`text-xl font-black tabular-nums ${
-              secondsLeft <= 5 ? 'text-red-400' : 'text-zinc-100'
+            className={`font-display-marker text-2xl sm:text-3xl tabular-nums ${
+              secondsLeft <= 5 ? 'text-red-300' : 'text-[#faf6d8]'
             }`}
             aria-label={`${secondsLeft} seconds remaining`}
           >
@@ -93,9 +93,11 @@ export function ObjectSelectScreen({
           </span>
         </motion.div>
 
-        <div className="text-right">
-          <div className="text-xs text-zinc-400">{opponentName}</div>
-          <div className="text-xs font-semibold text-zinc-200">
+        <div className="text-right menu-item-shadow">
+          <div className="text-xs uppercase tracking-widest text-[#cbd9ed]">
+            {opponentName}
+          </div>
+          <div className="text-xs sm:text-sm font-semibold text-[#faf6d8]">
             {oppLockedMeta
               ? `Locked: ${oppLockedMeta.name}`
               : oppMeta
@@ -105,26 +107,26 @@ export function ObjectSelectScreen({
         </div>
       </header>
 
-      {/* Main split */}
-      <div className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-[1.05fr_1fr] gap-5 items-center">
+      {/* Main Split */}
+      <div className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-8 pb-6 pt-2 grid grid-cols-1 lg:grid-cols-[1.05fr_1fr] gap-6 items-center">
         {/* 3D Turntable Preview */}
         <motion.section
           initial={reducedMotion ? false : { opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
-          className="rounded-2xl border border-zinc-800 bg-[#141417] p-4 flex flex-col items-center"
+          className="rounded-2xl border border-[#faf6d8]/22 bg-[#0d192e]/65 p-5 flex flex-col items-center shadow-2xl"
         >
           <div className="w-full flex items-center justify-between text-xs uppercase tracking-wider">
             <span
               className={
                 activeSlot === 'P1'
-                  ? 'text-amber-400 font-bold'
-                  : 'text-blue-400 font-bold'
+                  ? 'text-[#fde68a] font-bold'
+                  : 'text-sky-300 font-bold'
               }
             >
               {activePlayerName} ({activeSlot})
             </span>
-            <span className="text-zinc-400">
+            <span className="text-[#cbd9ed]">
               Motion: {activeMeta.motionStyle}
             </span>
           </div>
@@ -144,17 +146,17 @@ export function ObjectSelectScreen({
             transition={{ duration: 0.2 }}
             className="w-full text-center"
           >
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-zinc-100">
+            <h1 className="font-display-marker text-2xl sm:text-3xl tracking-wide text-[#faf6d8] title-text-shadow">
               {activeMeta.name}
             </h1>
-            <p className="text-sm text-zinc-400 mt-1">{activeMeta.tagline}</p>
+            <p className="text-sm text-[#e5eef9] mt-1">{activeMeta.tagline}</p>
           </motion.div>
         </motion.section>
 
         {/* Valorant-style Object Grid + Lock In */}
         <section className="flex flex-col gap-4">
           <div>
-            <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-zinc-400 mb-2.5">
+            <h2 className="font-display-marker text-base uppercase tracking-[0.2em] text-[#faf6d8] menu-item-shadow mb-3">
               Select Desk Object
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5">
@@ -192,16 +194,16 @@ export function ObjectSelectScreen({
                           ? ' taken by opponent'
                           : ''
                     }`}
-                    className={`relative text-left p-3 rounded-xl border transition-colors min-h-[76px] flex flex-col justify-between ${
+                    className={`relative text-left p-3 rounded-xl border transition-colors min-h-[76px] flex flex-col justify-between shadow-lg ${
                       takenByOpp
-                        ? 'border-zinc-800 bg-zinc-900/40 opacity-40 cursor-not-allowed'
+                        ? 'border-white/10 bg-[#081223]/45 opacity-45 cursor-not-allowed'
                         : !unlocked
-                          ? 'border-zinc-800/70 bg-zinc-950/60 opacity-55 cursor-not-allowed'
+                          ? 'border-white/10 bg-[#081223]/55 opacity-60 cursor-not-allowed'
                           : isSelected
                             ? activeSlot === 'P1'
-                              ? 'border-amber-400 bg-amber-500/12'
-                              : 'border-blue-400 bg-blue-500/12'
-                            : 'border-zinc-800 bg-[#151518] hover:border-zinc-600 cursor-pointer'
+                              ? 'border-[#faf6d8] bg-[#faf6d8]/18'
+                              : 'border-sky-300 bg-sky-400/20'
+                            : 'border-[#faf6d8]/18 bg-[#0d192e]/65 hover:border-[#faf6d8]/55 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
@@ -210,25 +212,25 @@ export function ObjectSelectScreen({
                         style={{ backgroundColor: obj.accentColor }}
                       />
                       {!unlocked && (
-                        <span className="inline-flex items-center gap-1 text-[10px] text-zinc-400">
+                        <span className="inline-flex items-center gap-1 text-[10px] text-[#cbd9ed]">
                           <Lock className="w-3 h-3" />
                           {obj.unlockWinsRequired}W
                         </span>
                       )}
                       {takenByOpp && (
-                        <span className="text-[10px] uppercase font-bold text-zinc-400">
+                        <span className="text-[10px] uppercase font-bold text-[#cbd9ed]">
                           Taken
                         </span>
                       )}
                       {isSelected && isLocked && (
-                        <Check className="w-4 h-4 text-emerald-400" />
+                        <Check className="w-4 h-4 text-emerald-300" />
                       )}
                     </div>
                     <div className="mt-1.5">
-                      <div className="text-sm font-bold text-zinc-100 leading-tight">
+                      <div className="text-sm font-bold text-[#faf6d8] leading-tight">
                         {obj.name}
                       </div>
-                      <div className="text-[11px] text-zinc-400 capitalize">
+                      <div className="text-[11px] text-[#cbd9ed] capitalize">
                         {obj.motionStyle}
                       </div>
                     </div>
@@ -245,12 +247,12 @@ export function ObjectSelectScreen({
             whileTap={canLock && !reducedMotion ? { scale: 0.97 } : undefined}
             onClick={onLockIn}
             data-testid="lock-in-button"
-            className={`w-full py-3.5 px-5 rounded-xl font-black text-base uppercase tracking-wider transition-colors ${
+            className={`w-full py-3.5 px-5 rounded-xl font-display-marker text-lg uppercase tracking-wider transition-colors shadow-xl ${
               isLocked
-                ? 'bg-emerald-600/25 border border-emerald-500/50 text-emerald-300 cursor-default'
+                ? 'bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 cursor-default'
                 : canLock
-                  ? 'bg-amber-400 hover:bg-amber-300 text-zinc-950 cursor-pointer'
-                  : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                  ? 'bg-[#faf6d8] hover:bg-[#fde68a] text-[#0d192e] cursor-pointer'
+                  : 'bg-[#13223b]/70 text-zinc-400 cursor-not-allowed'
             }`}
           >
             {isLocked ? 'Locked In · Waiting for Opponent' : 'Lock In'}

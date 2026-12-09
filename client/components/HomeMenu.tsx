@@ -170,7 +170,7 @@ export function HomeMenu({
             type="button"
             onClick={onToggleSound}
             aria-label={soundMuted ? 'Unmute audio' : 'Mute audio'}
-            className="p-2.5 rounded-lg bg-[#0e1420]/65 hover:bg-[#0e1420]/85 border border-white/15 text-[#faf6d8] transition-transform active:scale-95"
+            className="p-2.5 rounded-lg bg-[#0d192e]/65 hover:bg-[#0d192e]/85 border border-[#faf6d8]/22 text-[#faf6d8] transition-transform active:scale-95 shadow-lg"
           >
             {soundMuted ? (
               <VolumeX className="w-4 h-4 text-zinc-300" />
@@ -259,20 +259,20 @@ export function HomeMenu({
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={reducedMotion ? undefined : { opacity: 0, x: -16, scale: 0.98 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="pointer-events-auto w-full max-w-sm rounded-2xl border border-white/15 bg-[#101319]/92 p-5 shadow-2xl"
+              className="pointer-events-auto w-full max-w-sm rounded-2xl border border-[#faf6d8]/22 bg-[#0d192e]/80 p-5 shadow-2xl"
             >
               {/* Vs Computer difficulty selector */}
               {subPanel === 'ai' && (
                 <div className="flex flex-col gap-2.5">
                   <div className="flex items-center justify-between mb-1">
-                    <h2 className="font-display-marker text-lg uppercase tracking-wider text-[#faf6d8]">
+                    <h2 className="font-display-marker text-xl uppercase tracking-wider text-[#faf6d8] title-text-shadow">
                       Choose Difficulty
                     </h2>
                     <button
                       type="button"
                       onClick={() => setSubPanel('none')}
                       aria-label="Back to main menu"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-300 hover:text-white px-2 py-1 rounded-md hover:bg-white/10"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#e5eef9] hover:text-[#faf6d8] px-2 py-1 rounded-md hover:bg-white/10"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                       Back
@@ -289,13 +289,15 @@ export function HomeMenu({
                     <motion.button
                       key={d.id}
                       type="button"
-                      whileHover={reducedMotion ? undefined : { x: 4 }}
+                      whileHover={reducedMotion ? undefined : { x: 6 }}
                       whileTap={reducedMotion ? undefined : { scale: 0.98 }}
                       onClick={() => onStartAi(d.id)}
-                      className="w-full text-left px-3.5 py-2.5 rounded-xl border border-white/10 bg-[#191d26] hover:border-amber-300/70 transition-colors cursor-pointer"
+                      className="w-full text-left px-3.5 py-2.5 rounded-xl border border-[#faf6d8]/15 bg-[#091324]/65 hover:border-[#faf6d8]/65 hover:bg-[#142544]/80 transition-colors cursor-pointer"
                     >
-                      <div className="text-sm font-bold text-zinc-100">{d.label}</div>
-                      <div className="text-xs text-zinc-400">{d.desc}</div>
+                      <div className="font-display-marker text-base tracking-wide text-[#faf6d8]">
+                        {d.label}
+                      </div>
+                      <div className="text-xs text-[#cbd9ed]">{d.desc}</div>
                     </motion.button>
                   ))}
                 </div>
@@ -305,28 +307,28 @@ export function HomeMenu({
               {subPanel === 'friend' && !friendRoomCode && (
                 <div className="flex flex-col gap-3">
                   <div className="flex items-center justify-between">
-                    <h2 className="font-display-marker text-lg uppercase tracking-wider text-[#faf6d8]">
+                    <h2 className="font-display-marker text-xl uppercase tracking-wider text-[#faf6d8] title-text-shadow">
                       Play a Friend
                     </h2>
                     <button
                       type="button"
                       onClick={() => setSubPanel('none')}
                       aria-label="Back to main menu"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-300 hover:text-white px-2 py-1 rounded-md hover:bg-white/10"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#e5eef9] hover:text-[#faf6d8] px-2 py-1 rounded-md hover:bg-white/10"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                       Back
                     </button>
                   </div>
 
-                  <label className="flex flex-col gap-1 text-xs text-zinc-300">
+                  <label className="flex flex-col gap-1 text-xs text-[#e5eef9]">
                     Your Nickname
                     <input
                       type="text"
                       maxLength={20}
                       value={playerName}
                       onChange={(e) => onUpdateName(e.target.value)}
-                      className="px-3 py-2 rounded-lg bg-[#0b0d11] border border-zinc-700 text-sm text-zinc-100 focus:outline-none focus:border-amber-400"
+                      className="px-3 py-2 rounded-lg bg-[#081223]/80 border border-[#faf6d8]/20 text-sm text-[#faf6d8] focus:outline-none focus:border-[#faf6d8]"
                     />
                   </label>
 
@@ -334,12 +336,12 @@ export function HomeMenu({
                     type="button"
                     whileTap={reducedMotion ? undefined : { scale: 0.97 }}
                     onClick={onCreateFriendRoom}
-                    className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-sm uppercase tracking-wider cursor-pointer"
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#faf6d8] hover:bg-[#fde68a] text-[#0d192e] font-display-marker text-base uppercase tracking-wider cursor-pointer shadow"
                   >
                     Create Room
                   </motion.button>
 
-                  <div className="flex items-center gap-2 pt-2 border-t border-white/10">
+                  <div className="flex items-center gap-2 pt-2 border-t border-[#faf6d8]/15">
                     <input
                       type="text"
                       maxLength={6}
@@ -347,20 +349,20 @@ export function HomeMenu({
                       value={joinCode}
                       onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                       aria-label="Room code"
-                      className="flex-1 px-3 py-2 rounded-lg bg-[#0b0d11] border border-zinc-700 text-sm font-mono uppercase tracking-widest text-zinc-100 focus:outline-none focus:border-blue-400"
+                      className="flex-1 px-3 py-2 rounded-lg bg-[#081223]/80 border border-[#faf6d8]/20 text-sm font-mono uppercase tracking-widest text-[#faf6d8] focus:outline-none focus:border-[#fde68a]"
                     />
                     <button
                       type="button"
                       disabled={joinCode.trim().length !== 6}
                       onClick={() => onJoinFriendRoom(joinCode.trim())}
-                      className="px-4 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 disabled:bg-zinc-800 disabled:text-zinc-500 text-white font-bold text-sm"
+                      className="px-4 py-2 rounded-lg bg-[#5b87c4] hover:bg-[#6e9ad6] disabled:bg-[#16233b] disabled:text-zinc-400 text-white font-bold text-sm"
                     >
                       Join
                     </button>
                   </div>
 
                   {networkError && (
-                    <p role="alert" className="text-xs text-red-400">
+                    <p role="alert" className="text-xs text-red-300">
                       {networkError}
                     </p>
                   )}
@@ -370,11 +372,11 @@ export function HomeMenu({
               {/* Waiting inside created Friend Room */}
               {friendRoomCode && (
                 <div className="flex flex-col gap-3 text-center">
-                  <p className="text-xs uppercase tracking-[0.2em] text-zinc-300">
+                  <p className="text-xs uppercase tracking-[0.2em] text-[#e5eef9]">
                     Waiting for Opponent
                   </p>
                   <div
-                    className="text-3xl font-black font-mono tracking-[0.25em] text-amber-300 py-2 bg-[#0b0d11] rounded-xl border border-white/10"
+                    className="text-3xl font-black font-mono tracking-[0.25em] text-[#fde68a] py-2 bg-[#081223]/80 rounded-xl border border-[#faf6d8]/20"
                     data-testid="room-code-display"
                   >
                     {friendRoomCode}
@@ -382,11 +384,11 @@ export function HomeMenu({
                   <button
                     type="button"
                     onClick={copyInvite}
-                    className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-white/15 bg-[#191d26] hover:border-zinc-500 text-sm font-semibold text-zinc-100"
+                    className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-[#faf6d8]/20 bg-[#142544]/75 hover:border-[#faf6d8]/50 text-sm font-semibold text-[#faf6d8]"
                   >
                     {copiedLink ? (
                       <>
-                        <Check className="w-4 h-4 text-emerald-400" />
+                        <Check className="w-4 h-4 text-emerald-300" />
                         Invite Link Copied
                       </>
                     ) : (
@@ -399,7 +401,7 @@ export function HomeMenu({
                   <button
                     type="button"
                     onClick={onCancelFriendRoom}
-                    className="text-xs text-zinc-400 hover:text-zinc-200 py-1"
+                    className="text-xs text-[#cbd9ed] hover:text-[#faf6d8] py-1"
                   >
                     Leave Room
                   </button>
@@ -409,14 +411,14 @@ export function HomeMenu({
               {/* Casual Matchmaking queue */}
               {casualSearching && (
                 <div className="flex flex-col gap-3 text-center py-2">
-                  <div className="mx-auto w-8 h-8 rounded-full border-2 border-zinc-700 border-t-emerald-400 animate-spin" />
-                  <p className="text-sm font-bold text-zinc-100">
+                  <div className="mx-auto w-8 h-8 rounded-full border-2 border-[#faf6d8]/20 border-t-[#faf6d8] animate-spin" />
+                  <p className="text-sm font-bold text-[#faf6d8]">
                     Finding an opponent across the hall...
                   </p>
                   <button
                     type="button"
                     onClick={onCancelCasual}
-                    className="py-2 px-4 rounded-lg border border-white/15 bg-[#191d26] text-xs font-semibold text-zinc-200 hover:border-zinc-500"
+                    className="py-2 px-4 rounded-lg border border-[#faf6d8]/20 bg-[#142544]/75 text-xs font-semibold text-[#faf6d8] hover:border-[#faf6d8]/50"
                   >
                     Cancel Search
                   </button>
@@ -427,14 +429,14 @@ export function HomeMenu({
               {subPanel === 'settings' && (
                 <div className="flex flex-col gap-3">
                   <div className="flex items-center justify-between">
-                    <h2 className="font-display-marker text-lg uppercase tracking-wider text-[#faf6d8]">
+                    <h2 className="font-display-marker text-xl uppercase tracking-wider text-[#faf6d8] title-text-shadow">
                       Options & Rules
                     </h2>
                     <button
                       type="button"
                       onClick={() => setSubPanel('none')}
                       aria-label="Back to main menu"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-300 hover:text-white px-2 py-1 rounded-md hover:bg-white/10"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#e5eef9] hover:text-[#faf6d8] px-2 py-1 rounded-md hover:bg-white/10"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                       Back
@@ -442,8 +444,8 @@ export function HomeMenu({
                   </div>
 
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-zinc-200">Adjacency</span>
-                    <div className="flex rounded-lg border border-zinc-700 overflow-hidden">
+                    <span className="text-[#e5eef9]">Adjacency</span>
+                    <div className="flex rounded-lg border border-[#faf6d8]/20 overflow-hidden">
                       <button
                         type="button"
                         onClick={() =>
@@ -451,8 +453,8 @@ export function HomeMenu({
                         }
                         className={`px-2.5 py-1 text-xs font-semibold ${
                           rulesConfig.adjacency === 'all'
-                            ? 'bg-amber-400 text-zinc-950'
-                            : 'bg-[#191d26] text-zinc-300'
+                            ? 'bg-[#faf6d8] text-[#0d192e]'
+                            : 'bg-[#091324]/75 text-[#cbd9ed]'
                         }`}
                       >
                         + Diagonals
@@ -467,8 +469,8 @@ export function HomeMenu({
                         }
                         className={`px-2.5 py-1 text-xs font-semibold ${
                           rulesConfig.adjacency === 'orthogonal'
-                            ? 'bg-amber-400 text-zinc-950'
-                            : 'bg-[#191d26] text-zinc-300'
+                            ? 'bg-[#faf6d8] text-[#0d192e]'
+                            : 'bg-[#091324]/75 text-[#cbd9ed]'
                         }`}
                       >
                         Orthogonal
@@ -476,8 +478,25 @@ export function HomeMenu({
                     </div>
                   </div>
 
-                  <label className="flex items-center justify-between text-sm cursor-pointer">
-                    <span className="text-zinc-200">Vanishing Marks</span>
+                  <label className="flex items-center justify-between gap-2 text-sm cursor-pointer">
+                    <span className="text-[#e5eef9]">
+                      No 3-in-a-Row on Placement
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={rulesConfig.noWinOnPlacement}
+                      onChange={(e) =>
+                        onUpdateRules({
+                          ...rulesConfig,
+                          noWinOnPlacement: e.target.checked,
+                        })
+                      }
+                      className="w-4 h-4 accent-[#faf6d8]"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between gap-2 text-sm cursor-pointer">
+                    <span className="text-[#e5eef9]">Vanishing Marks</span>
                     <input
                       type="checkbox"
                       checked={rulesConfig.vanishingMarks}
@@ -487,12 +506,12 @@ export function HomeMenu({
                           vanishingMarks: e.target.checked,
                         })
                       }
-                      className="w-4 h-4 accent-amber-400"
+                      className="w-4 h-4 accent-[#faf6d8]"
                     />
                   </label>
 
-                  <label className="flex items-center justify-between text-sm cursor-pointer">
-                    <span className="text-zinc-200">
+                  <label className="flex items-center justify-between gap-2 text-sm cursor-pointer">
+                    <span className="text-[#e5eef9]">
                       Shifting Board (every 4 turns)
                     </span>
                     <input
@@ -504,12 +523,12 @@ export function HomeMenu({
                           shiftingBoard: e.target.checked,
                         })
                       }
-                      className="w-4 h-4 accent-amber-400"
+                      className="w-4 h-4 accent-[#faf6d8]"
                     />
                   </label>
 
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-zinc-200">Turn Cap</span>
+                    <span className="text-[#e5eef9]">Turn Cap</span>
                     <select
                       value={rulesConfig.maxTurns}
                       onChange={(e) =>
@@ -519,7 +538,7 @@ export function HomeMenu({
                         })
                       }
                       aria-label="Turn cap"
-                      className="px-2 py-1 rounded-lg bg-[#0b0d11] border border-zinc-700 text-xs text-zinc-100"
+                      className="px-2 py-1 rounded-lg bg-[#081223]/80 border border-[#faf6d8]/20 text-xs text-[#faf6d8]"
                     >
                       <option value={30}>30 turns</option>
                       <option value={50}>50 turns</option>
@@ -527,30 +546,30 @@ export function HomeMenu({
                     </select>
                   </div>
 
-                  <div className="border-t border-white/10 pt-2.5 flex flex-col gap-2">
+                  <div className="border-t border-[#faf6d8]/15 pt-2.5 flex flex-col gap-2">
                     <label className="flex items-center justify-between text-sm cursor-pointer">
-                      <span className="inline-flex items-center gap-1.5 text-zinc-200">
-                        <Sparkles className="w-3.5 h-3.5 text-zinc-400" />
+                      <span className="inline-flex items-center gap-1.5 text-[#e5eef9]">
+                        <Sparkles className="w-3.5 h-3.5 text-[#fde68a]" />
                         Reduced Motion
                       </span>
                       <input
                         type="checkbox"
                         checked={reducedMotion}
                         onChange={onToggleReducedMotion}
-                        className="w-4 h-4 accent-amber-400"
+                        className="w-4 h-4 accent-[#faf6d8]"
                       />
                     </label>
 
                     <label className="flex items-center justify-between text-sm cursor-pointer">
-                      <span className="inline-flex items-center gap-1.5 text-zinc-200">
-                        <Eye className="w-3.5 h-3.5 text-zinc-400" />
+                      <span className="inline-flex items-center gap-1.5 text-[#e5eef9]">
+                        <Eye className="w-3.5 h-3.5 text-[#fde68a]" />
                         High Contrast
                       </span>
                       <input
                         type="checkbox"
                         checked={highContrast}
                         onChange={onToggleHighContrast}
-                        className="w-4 h-4 accent-amber-400"
+                        className="w-4 h-4 accent-[#faf6d8]"
                       />
                     </label>
                   </div>

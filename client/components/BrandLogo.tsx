@@ -16,38 +16,39 @@ export function BrandLogo({ compact = false }: BrandLogoProps) {
           width="40"
           height="40"
           rx="9"
-          fill="#17171a"
-          stroke="#2e2e36"
+          fill="#0d192e"
+          stroke="#faf6d8"
+          strokeOpacity="0.35"
           strokeWidth="2"
         />
         {/* 3x3 minimal grid lines */}
-        <line x1="16" y1="8" x2="16" y2="36" stroke="#3f3f46" strokeWidth="2" strokeLinecap="round" />
-        <line x1="28" y1="8" x2="28" y2="36" stroke="#3f3f46" strokeWidth="2" strokeLinecap="round" />
-        <line x1="8" y1="16" x2="36" y2="16" stroke="#3f3f46" strokeWidth="2" strokeLinecap="round" />
-        <line x1="8" y1="28" x2="36" y2="28" stroke="#3f3f46" strokeWidth="2" strokeLinecap="round" />
+        <line x1="16" y1="8" x2="16" y2="36" stroke="#476696" strokeWidth="2" strokeLinecap="round" />
+        <line x1="28" y1="8" x2="28" y2="36" stroke="#476696" strokeWidth="2" strokeLinecap="round" />
+        <line x1="8" y1="16" x2="36" y2="16" stroke="#476696" strokeWidth="2" strokeLinecap="round" />
+        <line x1="8" y1="28" x2="36" y2="28" stroke="#476696" strokeWidth="2" strokeLinecap="round" />
         {/* P1 piece & sliding arrow */}
-        <circle cx="12" cy="12" r="3.4" fill="#f59e0b" />
+        <circle cx="12" cy="12" r="3.4" fill="#fde68a" />
         <path
           d="M17 12 H24 M22 9.5 L25 12 L22 14.5"
-          stroke="#f59e0b"
+          stroke="#fde68a"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
           fill="none"
         />
         {/* P2 piece */}
-        <rect x="29" y="29" width="6" height="6" rx="1.5" fill="#3b82f6" />
+        <rect x="29" y="29" width="6" height="6" rx="1.5" fill="#7dd3fc" />
       </svg>
       <div className="flex flex-col leading-none">
         <span
-          className={`font-black tracking-tight text-zinc-100 ${
-            compact ? 'text-base' : 'text-2xl sm:text-3xl'
+          className={`font-display-marker tracking-wide text-[#faf6d8] title-text-shadow ${
+            compact ? 'text-lg' : 'text-3xl sm:text-4xl'
           }`}
         >
-          MOVE <span className="text-amber-400">TIC TAC</span>
+          MOVE TIC TAC
         </span>
         {!compact && (
-          <span className="text-[11px] uppercase tracking-[0.22em] text-zinc-400 mt-1">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#e5eef9] title-text-shadow mt-1">
             Desk Marks In Motion
           </span>
         )}

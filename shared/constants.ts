@@ -35,6 +35,7 @@ export const DEFAULT_RULES_CONFIG: RulesConfig = {
   vanishingMarks: false,
   shiftingBoard: false,
   shiftInterval: 4,
+  noWinOnPlacement: true,
 };
 
 export const SHIFT_SCHEDULE: readonly ShiftSpec[] = [

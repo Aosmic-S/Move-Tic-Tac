@@ -69,6 +69,7 @@ export interface RulesConfig {
   vanishingMarks: boolean;
   shiftingBoard: boolean;
   shiftInterval: number;
+  noWinOnPlacement: boolean;
 }
 
 export type MoveIntent =

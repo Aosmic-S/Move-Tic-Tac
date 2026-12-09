@@ -10,6 +10,8 @@ import {
   getTurnPhase,
   SELECT_TIMER_SECONDS,
   TURN_TIMER_SECONDS,
+  validateMove,
+  wouldPlacementConnectThree,
 } from '../shared';
 import type {
   AiDifficulty,
@@ -64,6 +66,7 @@ export default function App() {
   const [cameraView, setCameraView] = useState<'angled' | 'top'>('angled');
   const [newlyUnlocked, setNewlyUnlocked] = useState<DeskObjectId[]>([]);
   const [announcement, setAnnouncement] = useState('');
+  const [blockedNotice, setBlockedNotice] = useState<string | null>(null);
 
   // Online / Socket.IO state
   const [serverWaking, setServerWaking] = useState(false);
@@ -77,6 +80,7 @@ export default function App() {
   const socketRef = useRef<GameSocket | null>(null);
   const sessionTokenRef = useRef<string | null>(null);
   const winRecordedTurnRef = useRef<boolean>(false);
+  const blockedTimerRef = useRef<number | null>(null);
 
   const unlockedIds = useMemo(
     () => getUnlockedObjectIds(profile.wins),
@@ -605,44 +609,87 @@ export default function App() {
     return onlineSlot === gameState.currentPlayer;
   }, [gameState, matchMode, onlineSlot]);
 
-  // Compute valid targets & selectable pieces for board highlighting
-  const { validTargetCells, selectablePieceCells } = useMemo(() => {
-    if (!gameState || gameState.status !== 'playing' || !isMyTurn) {
-      return {
-        validTargetCells: [] as CellIndex[],
-        selectablePieceCells: [] as CellIndex[],
-      };
-    }
+  // Compute valid targets, selectable pieces & blocked placement cells for board highlighting
+  const { validTargetCells, selectablePieceCells, blockedPlacementCells } =
+    useMemo(() => {
+      if (!gameState || gameState.status !== 'playing' || !isMyTurn) {
+        return {
+          validTargetCells: [] as CellIndex[],
+          selectablePieceCells: [] as CellIndex[],
+          blockedPlacementCells: [] as CellIndex[],
+        };
+      }
 
-    const phase = getTurnPhase(gameState);
-    if (phase === 'placement') {
-      const empties: CellIndex[] = [];
+      const phase = getTurnPhase(gameState);
+      if (phase === 'placement') {
+        const empties: CellIndex[] = [];
+        const blocked: CellIndex[] = [];
+        for (let i = 0; i < 9; i++) {
+          const cell = i as CellIndex;
+          if (gameState.board[cell] === null) {
+            if (
+              gameState.config.noWinOnPlacement &&
+              wouldPlacementConnectThree(
+                gameState.board,
+                gameState.currentPlayer,
+                cell,
+                gameState.config,
+              )
+            ) {
+              blocked.push(cell);
+            } else {
+              empties.push(cell);
+            }
+          }
+        }
+        return {
+          validTargetCells: empties,
+          selectablePieceCells: [],
+          blockedPlacementCells: blocked,
+        };
+      }
+
+      const mine: CellIndex[] = [];
       for (let i = 0; i < 9; i++) {
-        if (gameState.board[i] === null) empties.push(i as CellIndex);
+        if (gameState.board[i]?.owner === gameState.currentPlayer) {
+          mine.push(i as CellIndex);
+        }
       }
-      return { validTargetCells: empties, selectablePieceCells: [] };
-    }
 
-    const mine: CellIndex[] = [];
-    for (let i = 0; i < 9; i++) {
-      if (gameState.board[i]?.owner === gameState.currentPlayer) {
-        mine.push(i as CellIndex);
+      if (selectedCell !== null) {
+        const adj = getAdjacentCells(
+          selectedCell,
+          gameState.config.adjacency,
+        ).filter((c) => gameState.board[c] === null);
+        return {
+          validTargetCells: adj,
+          selectablePieceCells: mine,
+          blockedPlacementCells: [],
+        };
       }
-    }
 
-    if (selectedCell !== null) {
-      const adj = getAdjacentCells(
-        selectedCell,
-        gameState.config.adjacency,
-      ).filter((c) => gameState.board[c] === null);
-      return { validTargetCells: adj, selectablePieceCells: mine };
-    }
+      return {
+        validTargetCells: [],
+        selectablePieceCells: mine,
+        blockedPlacementCells: [],
+      };
+    }, [gameState, isMyTurn, selectedCell]);
 
-    return { validTargetCells: [], selectablePieceCells: mine };
-  }, [gameState, isMyTurn, selectedCell]);
+  const showBlockedNotice = useCallback((message: string) => {
+    setBlockedNotice(message);
+    setAnnouncement(message);
+    if (blockedTimerRef.current !== null) {
+      window.clearTimeout(blockedTimerRef.current);
+    }
+    blockedTimerRef.current = window.setTimeout(() => {
+      setBlockedNotice(null);
+      blockedTimerRef.current = null;
+    }, 2400);
+  }, []);
 
   const submitIntent = useCallback(
     (intent: MoveIntent) => {
+      setBlockedNotice(null);
       if (isOnline) {
         socketRef.current?.emit('game:move', { intent }, (res) => {
           if (res && !res.ok) {
@@ -664,6 +711,12 @@ export default function App() {
 
       if (phase === 'placement') {
         if (gameState.board[cell] === null) {
+          const check = validateMove(gameState, { type: 'place', to: cell });
+          if (!check.valid) {
+            soundEngine.playUiTick();
+            showBlockedNotice(check.reason);
+            return;
+          }
           submitIntent({ type: 'place', to: cell });
         }
         return;
@@ -681,7 +734,14 @@ export default function App() {
         submitIntent({ type: 'move', from: selectedCell, to: cell });
       }
     },
-    [gameState, isMyTurn, selectedCell, validTargetCells, submitIntent],
+    [
+      gameState,
+      isMyTurn,
+      selectedCell,
+      validTargetCells,
+      submitIntent,
+      showBlockedNotice,
+    ],
   );
 
   // Global Keyboard Accessibility (Arrows + Enter to play, V top view, M mute, Esc menu)
@@ -803,10 +863,16 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={profile.reducedMotion ? 'always' : 'user'}>
-      <div className="relative w-full h-full bg-[#0e0e0f] overflow-hidden">
-        {/* Persistent 3D Tabletop Canvas */}
+      <div className="relative w-full h-full bg-[#35578d] overflow-hidden">
+        {/* Persistent 3D Tabletop Canvas + Illustrated Horizon Backdrop */}
         <BoardScene
-          mode={screen === 'menu' ? 'showcase' : 'match'}
+          mode={
+            screen === 'menu'
+              ? 'showcase'
+              : screen === 'playing'
+                ? 'match'
+                : 'backdrop'
+          }
           theme={profile.theme}
           cameraView={cameraView}
           reducedMotion={profile.reducedMotion}
@@ -815,6 +881,7 @@ export default function App() {
           selectedCell={selectedCell}
           validTargetCells={validTargetCells}
           selectablePieceCells={selectablePieceCells}
+          blockedPlacementCells={blockedPlacementCells}
           keyboardCursor={keyboardCursor}
           interactive={screen === 'playing' && isMyTurn}
           onCellClick={handleCellClick}
@@ -929,6 +996,8 @@ export default function App() {
               gameState={gameState}
               p1Name={p1DisplayName}
               p2Name={p2DisplayName}
+              p1Object={p1Object}
+              p2Object={p2Object}
               localSlot={isOnline ? onlineSlot : matchMode === 'ai' ? 'P1' : null}
               isMyTurn={isMyTurn}
               secondsLeft={turnSeconds}
@@ -950,6 +1019,7 @@ export default function App() {
               }
               isOnline={isOnline}
               announcement={announcement}
+              blockedNotice={blockedNotice}
               reducedMotion={profile.reducedMotion}
               onChangeTheme={(theme: BoardThemeId) => {
                 soundEngine.playUiTick();

@@ -26,7 +26,7 @@ import {
 } from './webglUtils';
 
 export interface BoardSceneProps {
-  mode: 'showcase' | 'match';
+  mode: 'showcase' | 'backdrop' | 'match';
   theme: BoardThemeId;
   cameraView: 'angled' | 'top';
   reducedMotion: boolean;
@@ -35,6 +35,7 @@ export interface BoardSceneProps {
   selectedCell: CellIndex | null;
   validTargetCells: CellIndex[];
   selectablePieceCells: CellIndex[];
+  blockedPlacementCells?: CellIndex[];
   keyboardCursor: CellIndex | null;
   interactive: boolean;
   onCellClick: (cell: CellIndex) => void;
@@ -233,12 +234,11 @@ const _vecA = new THREE.Vector3();
 const _vecB = new THREE.Vector3();
 const _dummyObj = new THREE.Object3D();
 const _dummyColor = new THREE.Color();
-const _bgHorizonColor = new THREE.Color(0x6d8eb5);
 const _bgMatchColor = new THREE.Color(0x0e0e0f);
-const _fogHorizonColor = new THREE.Color(0x88a4c4);
 const _fogMatchColor = new THREE.Color(0x0e0e0f);
-const _groundHorizonColor = new THREE.Color(0x4b5c49);
-const _groundMatchColor = new THREE.Color(0x0b0b0d);
+
+const HOME_BACKDROP_URL =
+  '/src/assets/images/home_horizon_backdrop_1796835293314.jpg';
 
 export function BoardScene({
   mode,
@@ -250,6 +250,7 @@ export function BoardScene({
   selectedCell,
   validTargetCells,
   selectablePieceCells,
+  blockedPlacementCells = [],
   keyboardCursor,
   interactive,
   onCellClick,
@@ -267,6 +268,7 @@ export function BoardScene({
     selectedCell,
     validTargetCells,
     selectablePieceCells,
+    blockedPlacementCells,
     keyboardCursor,
     interactive,
     onCellClick,
@@ -281,6 +283,7 @@ export function BoardScene({
     selectedCell,
     validTargetCells,
     selectablePieceCells,
+    blockedPlacementCells,
     keyboardCursor,
     interactive,
     onCellClick,
@@ -298,6 +301,7 @@ export function BoardScene({
     const isSoftwareGl = detectSoftwareGl();
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
+      alpha: true,
       powerPreference: 'high-performance',
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -317,16 +321,9 @@ export function BoardScene({
 
     const scene = new THREE.Scene();
     const initIsShowcase = latestPropsRef.current.mode === 'showcase';
-    const currentBg = (initIsShowcase ? _bgHorizonColor : _bgMatchColor).clone();
-    const currentFogColor = (
-      initIsShowcase ? _fogHorizonColor : _fogMatchColor
-    ).clone();
-    scene.background = currentBg;
-    const fog = new THREE.FogExp2(
-      currentFogColor.getHex(),
-      initIsShowcase ? 0.042 : 0.032,
-    );
-    scene.fog = fog;
+    scene.background = null;
+    scene.fog = null;
+    renderer.setClearColor(0x000000, 0);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -368,53 +365,19 @@ export function BoardScene({
     rimLight.position.set(-4.2, 3.0, -3.5);
     scene.add(rimLight);
 
-    // Painted sky dome visible during Home horizon view
-    const skyTex = createSkyHorizonTexture();
-    const skyDomeGeo = new THREE.SphereGeometry(32, 24, 16);
-    const skyDomeMat = new THREE.MeshBasicMaterial({
-      map: skyTex,
-      side: THREE.BackSide,
-      fog: false,
-      transparent: true,
-      opacity: initIsShowcase ? 1 : 0,
-      depthWrite: false,
-    });
-    const skyDome = new THREE.Mesh(skyDomeGeo, skyDomeMat);
-    scene.add(skyDome);
-
-    // Horizon meadow/desk apron extending cleanly into atmospheric fog
-    const underDeskGeo = new THREE.PlaneGeometry(52, 52);
+    // Studio tabletop apron extending beneath so board feels grounded during matches
+    const underDeskGeo = new THREE.PlaneGeometry(36, 36);
     underDeskGeo.rotateX(-Math.PI / 2);
     const underDeskMat = new THREE.MeshStandardMaterial({
-      color: initIsShowcase ? 0x4b5c49 : 0x0b0b0d,
+      color: 0x0b0b0d,
       roughness: 0.92,
       metalness: 0.04,
     });
     const underDesk = new THREE.Mesh(underDeskGeo, underDeskMat);
     underDesk.position.y = -0.265;
     underDesk.receiveShadow = true;
+    underDesk.visible = false;
     scene.add(underDesk);
-
-    // Distant rolling hill silhouettes for home horizon depth
-    const horizonHills = new THREE.Group();
-    const hillMat = new THREE.MeshStandardMaterial({
-      color: 0x5d7267,
-      roughness: 0.95,
-      metalness: 0,
-    });
-    const hillConfigs = [
-      { x: -11, z: -14, rx: 10, ry: 2.2, rz: 4 },
-      { x: 6, z: -16, rx: 13, ry: 2.5, rz: 5 },
-      { x: 14, z: -12, rx: 8, ry: 1.8, rz: 4 },
-    ];
-    for (const h of hillConfigs) {
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), hillMat);
-      mesh.scale.set(h.rx, h.ry, h.rz);
-      mesh.position.set(h.x, -0.7, h.z);
-      horizonHills.add(mesh);
-    }
-    horizonHills.visible = initIsShowcase;
-    scene.add(horizonHills);
 
     // Desk slab + wooden bezel frame
     const boardGroup = new THREE.Group();
@@ -802,7 +765,7 @@ export function BoardScene({
     function syncPiecesWithState() {
       const props = latestPropsRef.current;
 
-      if (props.mode === 'showcase' || !props.gameState) {
+      if (props.mode === 'showcase' || props.mode === 'backdrop' || !props.gameState) {
         for (const p of activePieces.values()) {
           scene.remove(p.group);
           scene.remove(p.shadow);
@@ -814,8 +777,12 @@ export function BoardScene({
         shiftArrow.visible = false;
         lastWinningLineKey = '';
         lastTurnCountSeen = -1;
-        if (showcaseGroups.length === 0) {
-          buildShowcasePieces();
+        if (props.mode === 'showcase') {
+          if (showcaseGroups.length === 0) {
+            buildShowcasePieces();
+          }
+        } else {
+          clearShowcasePieces();
         }
         return;
       }
@@ -1114,6 +1081,7 @@ export function BoardScene({
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      renderer.render(scene, camera);
       wakeRenderRef.current?.();
     });
     ro.observe(container);
@@ -1140,10 +1108,12 @@ export function BoardScene({
       const gl = renderer.getContext() as WebGL2RenderingContext;
       const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
+      let polls = 0;
       const poll = () => {
         if (disposed) return;
+        polls += 1;
         const st = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
-        if (st === gl.UNSIGNALED) {
+        if (st === gl.UNSIGNALED && polls < 18) {
           frameId = window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
@@ -1173,24 +1143,17 @@ export function BoardScene({
 
       const props = latestPropsRef.current;
       const isShowcase = props.mode === 'showcase';
-      const distScale = aspect < 1 ? Math.min(1.85, 1.15 / aspect) : 1.0;
+      const isBackdropOnly = props.mode === 'backdrop';
+      const distScale =
+        aspect < 1 ? Math.min(1.92, Math.max(1.2, 0.88 / aspect)) : 1.0;
 
-      // Smoothly blend horizon sky/fog vs focus arena
-      const envLerp = props.reducedMotion ? 1 : 1 - Math.exp(-10 * dt);
-      const targetBg = isShowcase ? _bgHorizonColor : _bgMatchColor;
-      const targetFog = isShowcase ? _fogHorizonColor : _fogMatchColor;
-      currentBg.lerp(targetBg, envLerp);
-      currentFogColor.lerp(targetFog, envLerp);
-      fog.color.copy(currentFogColor);
-      fog.density += ((isShowcase ? 0.036 : 0.032) - fog.density) * envLerp;
-
-      skyDomeMat.opacity += ((isShowcase ? 1 : 0) - skyDomeMat.opacity) * envLerp;
-      skyDome.visible = skyDomeMat.opacity > 0.01;
-      horizonHills.visible = skyDomeMat.opacity > 0.05;
-      underDeskMat.color.lerp(
-        isShowcase ? _groundHorizonColor : _groundMatchColor,
-        envLerp,
-      );
+      // Always keep transparent WebGL over the shared horizon backdrop
+      scene.background = null;
+      scene.fog = null;
+      renderer.setClearColor(0x000000, 0);
+      underDesk.visible = false;
+      boardGroup.visible = !isBackdropOnly;
+      pencilGroup.visible = !isBackdropOnly;
 
       // Animate Hero Monument in showcase mode
       if (isShowcase) {
@@ -1279,6 +1242,7 @@ export function BoardScene({
       let animActive =
         camStillMoving ||
         isShowcase ||
+        isBackdropOnly ||
         boardJoltTimer > 0 ||
         cameraTrauma > 0 ||
         (hasInteractivePulse && !props.reducedMotion);
@@ -1290,8 +1254,8 @@ export function BoardScene({
         }
       }
 
-      // Emit ambient horizon motes in showcase mode
-      if (isShowcase && !props.reducedMotion) {
+      // Emit ambient horizon motes across horizon backdrop states
+      if ((isShowcase || isBackdropOnly) && !props.reducedMotion) {
         ambientMoteTimer += dt;
         if (ambientMoteTimer >= 0.18) {
           ambientMoteTimer = 0;
@@ -1542,6 +1506,10 @@ export function BoardScene({
         const isSelected = props.selectedCell === c;
         const isValidTarget = props.validTargetCells.includes(c);
         const isSelectablePiece = props.selectablePieceCells.includes(c);
+        const isBlockedPlacement =
+          !isBackdropOnly &&
+          !isShowcase &&
+          (props.blockedPlacementCells?.includes(c) ?? false);
         const isHovered = hoveredCell === c && (isValidTarget || isSelectablePiece);
         const isKb = props.keyboardCursor === c;
 
@@ -1550,6 +1518,14 @@ export function BoardScene({
         const padMat = cellFillPads[i].material as THREE.MeshBasicMaterial;
         const kbMat = keyboardFrameMeshes[i].material as THREE.MeshBasicMaterial;
         const warnMat = oldestWarningRings[i].material as THREE.MeshBasicMaterial;
+
+        if (isBackdropOnly || isShowcase) {
+          ringMat.opacity = 0;
+          padMat.opacity = 0;
+          kbMat.opacity = 0;
+          warnMat.opacity = 0;
+          continue;
+        }
 
         if (isSelected) {
           ringMat.color.setHex(0xfbbf24);
@@ -1572,6 +1548,12 @@ export function BoardScene({
           ringMat.opacity = isHovered ? 0.78 : 0.28;
           ringMesh.scale.setScalar(isHovered ? 1.07 : 1);
           padMat.opacity = isHovered ? 0.12 : 0;
+        } else if (isBlockedPlacement) {
+          ringMat.color.setHex(0xf87171);
+          ringMat.opacity = 0.42;
+          ringMesh.scale.setScalar(0.92);
+          padMat.color.setHex(0xef4444);
+          padMat.opacity = 0.08;
         } else {
           ringMat.opacity = 0;
           ringMesh.scale.setScalar(1);
@@ -1625,7 +1607,6 @@ export function BoardScene({
 
       currentThemeAssets.map.dispose();
       currentThemeAssets.bumpMap.dispose();
-      skyTex.dispose();
       contactShadowTex.dispose();
       hitGeo.dispose();
       hitMat.dispose();
@@ -1636,8 +1617,6 @@ export function BoardScene({
       shadowDiscGeo.dispose();
       particleGeo.dispose();
       particleMat.dispose();
-      disposeObject3D(skyDome);
-      disposeObject3D(horizonHills);
       disposeObject3D(heroMonument);
       disposeObject3D(boardGroup);
       disposeObject3D(underDesk);
@@ -1674,27 +1653,48 @@ export function BoardScene({
     selectedCell,
     validTargetCells,
     selectablePieceCells,
+    blockedPlacementCells,
     keyboardCursor,
     cameraView,
     reducedMotion,
   ]);
 
   if (!webglSupported) {
-    // Friendly accessible 2D fallback if WebGL is unavailable
+    // Friendly accessible 2D fallback if WebGL is unavailable (styled over the same horizon backdrop)
     return (
       <div
-        className="w-full h-full flex flex-col items-center justify-center bg-[#0e0e0f] p-6"
+        className="relative w-full h-full flex flex-col items-center justify-center p-6 overflow-hidden"
+        style={{
+          background:
+            'linear-gradient(180deg, #35578d 0%, #5c81b5 58%, #4c6449 100%)',
+        }}
         data-testid="webgl-fallback"
       >
-        <p className="text-sm text-zinc-400 mb-4">
+        <img
+          src={HOME_BACKDROP_URL}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-100"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(11, 20, 38, 0.42) 0%, rgba(11, 20, 38, 0.18) 50%, rgba(11, 20, 38, 0.45) 100%)',
+          }}
+        />
+        <p className="relative z-10 text-sm text-[#faf6d8] menu-item-shadow mb-4">
           3D graphics unavailable on this device — using tactile 2D desk board.
         </p>
-        <div className="grid grid-cols-3 gap-2.5 w-72 h-72 p-3 rounded-xl bg-[#2a1d14] border-2 border-[#4d3423]">
+        <div className="relative z-10 grid grid-cols-3 gap-2.5 w-72 h-72 p-3 rounded-xl bg-[#0d192e]/85 border-2 border-[#faf6d8]/30 shadow-2xl">
           {Array.from({ length: 9 }).map((_, idx) => {
             const cell = idx as CellIndex;
             const piece = gameState?.board[cell] ?? null;
             const isSelected = selectedCell === cell;
             const isValid = validTargetCells.includes(cell);
+            const isBlocked = blockedPlacementCells.includes(cell);
             const isKb = keyboardCursor === cell;
             return (
               <button
@@ -1702,21 +1702,23 @@ export function BoardScene({
                 type="button"
                 disabled={!interactive}
                 onClick={() => onCellClick(cell)}
-                aria-label={`Cell ${cell + 1}${piece ? ` occupied by ${piece.owner}` : ' empty'}`}
+                aria-label={`Cell ${cell + 1}${piece ? ` occupied by ${piece.owner}` : isBlocked ? ' blocked placement' : ' empty'}`}
                 className={`rounded-lg flex items-center justify-center font-bold text-lg transition-colors border-2 ${
                   isSelected
-                    ? 'border-amber-400 bg-amber-500/20'
+                    ? 'border-[#faf6d8] bg-[#faf6d8]/25'
                     : isValid
-                      ? 'border-amber-500/60 bg-amber-500/10'
-                      : isKb
-                        ? 'border-white bg-zinc-800/60'
-                        : 'border-zinc-700/60 bg-zinc-900/50'
+                      ? 'border-amber-300/75 bg-amber-300/15'
+                      : isBlocked
+                        ? 'border-red-400/50 bg-red-500/10'
+                        : isKb
+                          ? 'border-white bg-white/15'
+                          : 'border-white/20 bg-[#081020]/70'
                 }`}
               >
                 {piece ? (
                   <span
                     className={
-                      piece.owner === 'P1' ? 'text-amber-400' : 'text-blue-400'
+                      piece.owner === 'P1' ? 'text-amber-300' : 'text-sky-300'
                     }
                   >
                     {piece.owner}
@@ -1731,22 +1733,40 @@ export function BoardScene({
   }
 
   return (
-    <div className="relative w-full h-full overflow-hidden">
-      <div
-        ref={mountRef}
-        data-testid="board-canvas-container"
-        className="w-full h-full"
+    <div
+      className="relative w-full h-full overflow-hidden"
+      style={{
+        background:
+          'linear-gradient(180deg, #35578d 0%, #5c81b5 58%, #4c6449 100%)',
+      }}
+    >
+      {/* Shared Illustrated Horizon Backdrop across the entire app */}
+      <img
+        src={HOME_BACKDROP_URL}
+        alt=""
+        aria-hidden="true"
+        referrerPolicy="no-referrer"
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-100"
       />
-      {/* Soft edge vignette */}
+
+      {/* Atmospheric Readability Scrim between Backdrop and Foreground 3D + UI */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+        className="pointer-events-none absolute inset-0 transition-all duration-500"
         style={{
           background:
             mode === 'showcase'
-              ? 'linear-gradient(90deg, rgba(16, 26, 44, 0.42) 0%, rgba(16, 26, 44, 0.14) 40%, rgba(16, 26, 44, 0) 75%)'
-              : 'radial-gradient(circle at 50% 50%, rgba(14,14,15,0) 56%, rgba(14,14,15,0.58) 100%)',
+              ? 'linear-gradient(90deg, rgba(11, 20, 38, 0.56) 0%, rgba(11, 20, 38, 0.24) 44%, rgba(11, 20, 38, 0) 76%)'
+              : mode === 'backdrop'
+                ? 'linear-gradient(180deg, rgba(11, 20, 38, 0.45) 0%, rgba(11, 20, 38, 0.25) 50%, rgba(11, 20, 38, 0.48) 100%)'
+                : 'linear-gradient(180deg, rgba(11, 20, 38, 0.42) 0%, rgba(11, 20, 38, 0.08) 48%, rgba(11, 20, 38, 0.36) 100%)',
         }}
+      />
+
+      <div
+        ref={mountRef}
+        data-testid="board-canvas-container"
+        className="relative z-10 w-full h-full"
       />
     </div>
   );

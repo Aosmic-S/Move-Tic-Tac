@@ -143,6 +143,27 @@ export function findWinningLines(
   return matches;
 }
 
+export function wouldPlacementConnectThree(
+  board: BoardState,
+  player: PlayerId,
+  toCell: CellIndex,
+  config: RulesConfig,
+): boolean {
+  if (board[toCell] !== null) return false;
+  const simBoard = [...board];
+  if (config.vanishingMarks) {
+    const currentPieces = getPlayerPieces(simBoard, player);
+    if (currentPieces.length >= config.maxPiecesPerPlayer) {
+      const oldest = getOldestPlayerPiece(simBoard, player);
+      if (oldest) {
+        simBoard[oldest.cell] = null;
+      }
+    }
+  }
+  simBoard[toCell] = { id: 'sim', owner: player, order: 0 };
+  return findWinningLines(simBoard).some((w) => w.player === player);
+}
+
 export function getNextShiftSpec(state: GameState): ShiftSpec | null {
   if (!state.config.shiftingBoard) return null;
   return SHIFT_SCHEDULE[state.shiftCount % SHIFT_SCHEDULE.length];
@@ -238,7 +259,19 @@ export function getLegalMoves(state: GameState): MoveIntent[] {
   if (phase === 'placement') {
     for (let i = 0; i < CELL_COUNT; i++) {
       if (state.board[i] === null) {
-        moves.push({ type: 'place', to: i as CellIndex });
+        const cell = i as CellIndex;
+        if (
+          state.config.noWinOnPlacement &&
+          wouldPlacementConnectThree(
+            state.board,
+            state.currentPlayer,
+            cell,
+            state.config,
+          )
+        ) {
+          continue;
+        }
+        moves.push({ type: 'place', to: cell });
       }
     }
     return moves;
@@ -291,6 +324,20 @@ export function validateMove(
     }
     if (state.board[intent.to] !== null) {
       return { valid: false, reason: 'Target cell is already occupied.' };
+    }
+    if (
+      state.config.noWinOnPlacement &&
+      wouldPlacementConnectThree(
+        state.board,
+        state.currentPlayer,
+        intent.to,
+        state.config,
+      )
+    ) {
+      return {
+        valid: false,
+        reason: 'Cannot connect 3 in a row during placement.',
+      };
     }
     return { valid: true };
   }

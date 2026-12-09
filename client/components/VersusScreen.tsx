@@ -27,14 +27,14 @@ export function VersusScreen({
       animate={{ opacity: 1 }}
       exit={reducedMotion ? undefined : { opacity: 0, scale: 1.04 }}
       transition={{ duration: 0.25 }}
-      className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#0e0e0f] px-4 py-6 overflow-hidden"
+      className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#0a1528]/35 px-4 py-6 overflow-hidden"
       data-testid="versus-screen"
     >
       <motion.p
         initial={reducedMotion ? false : { opacity: 0, y: -12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
-        className="text-xs uppercase tracking-[0.28em] text-zinc-400 mb-6"
+        className="text-xs font-semibold uppercase tracking-[0.28em] text-[#e5eef9] menu-item-shadow mb-6"
       >
         Match Starting
       </motion.p>
@@ -45,12 +45,14 @@ export function VersusScreen({
           initial={reducedMotion ? false : { opacity: 0, x: -70, rotate: -2 }}
           animate={{ opacity: 1, x: 0, rotate: 0 }}
           transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-          className="rounded-xl border border-amber-500/40 bg-[#151518] p-4 flex flex-col items-center shadow-xl"
+          className="rounded-2xl border border-[#fde68a]/45 bg-[#0d192e]/72 p-4 flex flex-col items-center shadow-2xl"
         >
-          <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#fde68a]">
             Player 1
           </span>
-          <h2 className="text-lg font-bold text-zinc-100 mt-0.5">{p1Name}</h2>
+          <h2 className="font-display-marker text-xl text-[#faf6d8] title-text-shadow mt-0.5">
+            {p1Name}
+          </h2>
           <div className="w-40 h-36 my-2">
             <ObjectTurntableCanvas
               objectId={p1Object}
@@ -58,7 +60,7 @@ export function VersusScreen({
               reducedMotion={reducedMotion}
             />
           </div>
-          <span className="text-sm font-semibold text-zinc-200">
+          <span className="text-sm font-semibold text-[#e5eef9]">
             {p1Meta.name}
           </span>
         </motion.div>
@@ -70,7 +72,7 @@ export function VersusScreen({
               initial={{ scale: 0.4, opacity: 0.9 }}
               animate={{ scale: 2.2, opacity: 0 }}
               transition={{ duration: 0.75, delay: 0.16, ease: 'easeOut' }}
-              className="absolute w-14 h-14 rounded-full border-2 border-amber-400/70 pointer-events-none"
+              className="absolute w-14 h-14 rounded-full border-2 border-[#faf6d8]/75 pointer-events-none"
             />
           )}
           <motion.span
@@ -82,7 +84,7 @@ export function VersusScreen({
               damping: 20,
               delay: reducedMotion ? 0 : 0.12,
             }}
-            className="font-display-marker text-4xl sm:text-5xl italic tracking-tighter text-[#faf6d8] px-3"
+            className="font-display-marker text-5xl sm:text-6xl italic tracking-tighter text-[#faf6d8] title-text-shadow px-3"
           >
             VS
           </motion.span>
@@ -93,12 +95,14 @@ export function VersusScreen({
           initial={reducedMotion ? false : { opacity: 0, x: 70, rotate: 2 }}
           animate={{ opacity: 1, x: 0, rotate: 0 }}
           transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-          className="rounded-xl border border-blue-500/40 bg-[#151518] p-4 flex flex-col items-center shadow-xl"
+          className="rounded-2xl border border-sky-300/45 bg-[#0d192e]/72 p-4 flex flex-col items-center shadow-2xl"
         >
-          <span className="text-xs font-bold uppercase tracking-wider text-blue-400">
+          <span className="text-xs font-bold uppercase tracking-wider text-sky-300">
             Player 2
           </span>
-          <h2 className="text-lg font-bold text-zinc-100 mt-0.5">{p2Name}</h2>
+          <h2 className="font-display-marker text-xl text-[#faf6d8] title-text-shadow mt-0.5">
+            {p2Name}
+          </h2>
           <div className="w-40 h-36 my-2">
             <ObjectTurntableCanvas
               objectId={p2Object}
@@ -106,7 +110,7 @@ export function VersusScreen({
               reducedMotion={reducedMotion}
             />
           </div>
-          <span className="text-sm font-semibold text-zinc-200">
+          <span className="text-sm font-semibold text-[#e5eef9]">
             {p2Meta.name}
           </span>
         </motion.div>

@@ -26,10 +26,10 @@ describe('Move Tic Tac - AI Opponents', () => {
   });
 
   it.each(['medium', 'hard', 'topper'] as AiDifficulty[])(
-    '%s AI takes an immediate winning move',
+    '%s AI takes an immediate winning move when placement wins are allowed',
     (difficulty) => {
       // P1 at 0, 1; P2 at 3, 4 -> P1 to move can win immediately at 2
-      const state = applySeq(createInitialState(), [
+      const state = applySeq(createInitialState({ noWinOnPlacement: false }), [
         { type: 'place', to: 0 },
         { type: 'place', to: 3 },
         { type: 'place', to: 1 },
@@ -40,11 +40,27 @@ describe('Move Tic Tac - AI Opponents', () => {
     },
   );
 
+  it.each(difficulties)(
+    '%s AI never picks a cell that connects 3 during placement under default rules',
+    (difficulty) => {
+      const state = applySeq(createInitialState(), [
+        { type: 'place', to: 0 },
+        { type: 'place', to: 3 },
+        { type: 'place', to: 1 },
+        { type: 'place', to: 4 },
+      ]);
+      const move = pickAiMove(state, difficulty);
+      expect(move).not.toBeNull();
+      expect(move).not.toEqual({ type: 'place', to: 2 });
+      if (move) expect(validateMove(state, move).valid).toBe(true);
+    },
+  );
+
   it.each(['medium', 'hard', 'topper'] as AiDifficulty[])(
-    '%s AI blocks opponent immediate win',
+    '%s AI blocks opponent immediate win when placement wins are allowed',
     (difficulty) => {
       // P1 at 0, 1; P2 at 4 -> P2 must place at 2 to block!
-      const state = applySeq(createInitialState(), [
+      const state = applySeq(createInitialState({ noWinOnPlacement: false }), [
         { type: 'place', to: 0 },
         { type: 'place', to: 4 },
         { type: 'place', to: 1 },

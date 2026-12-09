@@ -80,9 +80,9 @@ export function ObjectTurntableCanvas({
     // Subtle pedestal disc & contact shadow
     const pedGeo = new THREE.CylinderGeometry(0.68, 0.74, 0.06, 36);
     const pedMat = new THREE.MeshStandardMaterial({
-      color: 0x1c1c21,
+      color: 0x16243d,
       roughness: 0.45,
-      metalness: 0.35,
+      metalness: 0.32,
     });
     const pedestal = new THREE.Mesh(pedGeo, pedMat);
     pedestal.position.y = -0.03;
@@ -144,10 +144,12 @@ export function ObjectTurntableCanvas({
       const gl = renderer.getContext() as WebGL2RenderingContext;
       const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
+      let polls = 0;
       const poll = () => {
         if (disposed) return;
+        polls += 1;
         const st = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
-        if (st === gl.UNSIGNALED) {
+        if (st === gl.UNSIGNALED && polls < 18) {
           frameId = window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
