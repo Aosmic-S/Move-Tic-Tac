@@ -1,38 +1,11 @@
 services:
   - type: web
-    name: move-tic-tac-server
+    name: move-tic-tac
     runtime: node
     plan: free
-    buildCommand: npm install --include=dev --legacy-peer-deps && npm run build:server
+    buildCommand: npm install --include=dev --legacy-peer-deps && npm run build:render-client && npm run build:server
     startCommand: npm run start:render
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
-      - key: API_ONLY
-        value: "true"
-      - key: CLIENT_ORIGIN
-        fromService:
-          type: web
-          name: move-tic-tac-client
-          property: host
-
-  - type: web
-    name: move-tic-tac-client
-    runtime: static
-    buildCommand: npm install --include=dev --legacy-peer-deps && npm run build:render-client
-    staticPublishPath: dist
-    headers:
-      - path: /runtime-config.js
-        name: Cache-Control
-        value: no-cache, no-store, must-revalidate
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    envVars:
-      - key: SERVER_URL
-        fromService:
-          type: web
-          name: move-tic-tac-server
-          property: host
