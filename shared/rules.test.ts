@@ -33,9 +33,11 @@ describe('Move Tic Tac - Shared Rules Engine', () => {
       expect(DEFAULT_RULES_CONFIG.vanishingMarks).toBe(false);
       expect(DEFAULT_RULES_CONFIG.shiftingBoard).toBe(false);
       expect(DEFAULT_RULES_CONFIG.noWinOnPlacement).toBe(true);
+      expect(DEFAULT_RULES_CONFIG.adjacency).toBe('lines');
       expect(state.config.vanishingMarks).toBe(false);
       expect(state.config.shiftingBoard).toBe(false);
       expect(state.config.noWinOnPlacement).toBe(true);
+      expect(state.config.adjacency).toBe('lines');
       expect(state.board).toHaveLength(9);
       expect(state.board.every((c) => c === null)).toBe(true);
       expect(state.currentPlayer).toBe('P1');
@@ -147,6 +149,40 @@ describe('Move Tic Tac - Shared Rules Engine', () => {
 
       const diagAttempt = validateMove(state, { type: 'move', from: 0, to: 4 });
       expect(diagAttempt.valid).toBe(true);
+    });
+
+    it('restricts movement to drawn board lines by default (blocks edge-midpoint diagonals)', () => {
+      // Corner 0 (sketch "1") connects to 1, 3, and center 4 (sketch "5")
+      expect(getAdjacentCells(0, 'lines').sort()).toEqual([1, 3, 4]);
+      // Edge midpoint 7 (sketch "8") connects to 4, 6, 8 ("8 to 7" in sketch = 7->8)
+      expect(getAdjacentCells(7, 'lines').sort()).toEqual([4, 6, 8]);
+      // Edge midpoint 5 (sketch "6") connects to 2, 4, 8 ("6 to 3" in sketch = 5->2)
+      expect(getAdjacentCells(5, 'lines').sort()).toEqual([2, 4, 8]);
+      // Center 4 connects to all 8 surrounding stations
+      expect(getAdjacentCells(4, 'lines').sort()).toEqual([0, 1, 2, 3, 5, 6, 7, 8]);
+
+      // Edge-midpoint diagonals are NOT connected by lines on the board
+      expect(areCellsAdjacent(1, 3, 'lines')).toBe(false);
+      expect(areCellsAdjacent(1, 5, 'lines')).toBe(false);
+      expect(areCellsAdjacent(3, 7, 'lines')).toBe(false);
+      expect(areCellsAdjacent(5, 7, 'lines')).toBe(false);
+
+      // Verify in live match state
+      const state = playSequence(createInitialState(), [
+        { type: 'place', to: 1 }, // P1
+        { type: 'place', to: 0 }, // P2
+        { type: 'place', to: 6 }, // P1
+        { type: 'place', to: 2 }, // P2
+        { type: 'place', to: 8 }, // P1
+        { type: 'place', to: 5 }, // P2
+      ]);
+
+      // P1 at 1 cannot jump diagonally to empty cell 3 (no line drawn between 1 and 3)
+      expect(validateMove(state, { type: 'move', from: 1, to: 3 }).valid).toBe(false);
+      // P1 at 1 CAN slide along drawn vertical line to center 4
+      expect(validateMove(state, { type: 'move', from: 1, to: 4 }).valid).toBe(true);
+      // P1 at 6 CAN slide along bottom line to 7
+      expect(validateMove(state, { type: 'move', from: 6, to: 7 }).valid).toBe(true);
     });
   });
 

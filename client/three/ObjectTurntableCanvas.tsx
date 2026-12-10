@@ -17,6 +17,42 @@ interface ObjectTurntableCanvasProps {
   className?: string;
 }
 
+function createWoodDeskMiniTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 512, 512);
+  grad.addColorStop(0, '#865831');
+  grad.addColorStop(0.5, '#714724');
+  grad.addColorStop(1, '#583519');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 160; i++) {
+    const y = (i * 19) % 512;
+    ctx.strokeStyle =
+      i % 2 === 0 ? 'rgba(32, 15, 5, 0.14)' : 'rgba(210, 156, 98, 0.09)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(170, y + 6, 340, y - 6, 512, y + 2);
+    ctx.stroke();
+  }
+
+  // Subtle carved desk scribbles matching main classroom desk
+  ctx.strokeStyle = 'rgba(34, 17, 7, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(184, 184, 144, 144);
+  ctx.font = '700 26px Georgia, serif';
+  ctx.fillStyle = 'rgba(34, 17, 7, 0.42)';
+  ctx.fillText('CHIN 100*', 44, 454);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function ObjectTurntableCanvas({
   objectId,
   owner = 'P1',
@@ -41,7 +77,7 @@ export function ObjectTurntableCanvas({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.12;
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
     );
@@ -55,43 +91,47 @@ export function ObjectTurntableCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    if (!isSoftwareGl) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    }
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 20);
-    camera.position.set(0, 1.05, 2.1);
-    camera.lookAt(0, 0.25, 0);
+    camera.position.set(0, 1.15, 2.25);
+    camera.lookAt(0, 0.2, 0);
 
-    const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.2);
-    keyLight.position.set(2.2, 3.6, 2.5);
+    const keyLight = new THREE.DirectionalLight(0xffe6c2, 2.3);
+    keyLight.position.set(2.4, 3.8, 2.5);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(512, 512);
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x2a241f, 0.9);
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x2a1c12, 0.88);
     scene.add(hemi);
 
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.85);
-    rimLight.position.set(-2.5, 1.5, -2.0);
+    const rimLight = new THREE.DirectionalLight(0xffb472, 0.85);
+    rimLight.position.set(-2.5, 1.6, -2.0);
     scene.add(rimLight);
 
-    // Subtle pedestal disc & contact shadow
-    const pedGeo = new THREE.CylinderGeometry(0.68, 0.74, 0.06, 36);
-    const pedMat = new THREE.MeshStandardMaterial({
-      color: 0x16243d,
-      roughness: 0.45,
-      metalness: 0.32,
+    // Wide scratched wooden school desk surface instead of floating circular pedestal
+    const deskTex = createWoodDeskMiniTexture();
+    deskTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1);
+    const deskGeo = new THREE.BoxGeometry(8.5, 0.2, 4.5);
+    const deskMat = new THREE.MeshStandardMaterial({
+      map: deskTex,
+      roughness: 0.65,
+      metalness: 0.04,
     });
-    const pedestal = new THREE.Mesh(pedGeo, pedMat);
-    pedestal.position.y = -0.03;
-    pedestal.receiveShadow = true;
-    scene.add(pedestal);
+    const deskSlab = new THREE.Mesh(deskGeo, deskMat);
+    deskSlab.position.y = -0.1;
+    deskSlab.receiveShadow = true;
+    scene.add(deskSlab);
 
     const shadowTex = createContactShadowTexture();
     const shadowPlane = new THREE.Mesh(
-      new THREE.CircleGeometry(0.54, 24),
+      new THREE.CircleGeometry(0.56, 24),
       new THREE.MeshBasicMaterial({
         map: shadowTex,
         transparent: true,
@@ -167,10 +207,9 @@ export function ObjectTurntableCanvas({
       spinElapsed += dt;
 
       if (!propsRef.current.reducedMotion) {
-        turntablePivot.rotation.y += dt * 0.72;
+        turntablePivot.rotation.y += dt * 0.65;
         if (popProgress < 1) {
           popProgress = Math.min(1, popProgress + dt / 0.34);
-          // Overshoot spring curve
           const c1 = 1.70158;
           const c3 = c1 + 1;
           const t1 = popProgress - 1;
@@ -180,7 +219,7 @@ export function ObjectTurntableCanvas({
         } else if (activeModel) {
           activeModel.scale.setScalar(1.25);
         }
-        turntablePivot.position.y = Math.sin(spinElapsed * 2.4) * 0.032;
+        turntablePivot.position.y = Math.sin(spinElapsed * 2.4) * 0.025;
       } else {
         turntablePivot.rotation.y = 0.5;
         turntablePivot.position.y = 0;
@@ -203,8 +242,10 @@ export function ObjectTurntableCanvas({
       clearTimeout(frameId);
       ro.disconnect();
       if (activeModel) disposeObject3D(activeModel);
-      disposeObject3D(pedestal);
+      disposeObject3D(deskSlab);
       disposeObject3D(shadowPlane);
+      deskTex.dispose();
+      shadowTex.dispose();
       scene.environment?.dispose();
       renderer.dispose();
     };

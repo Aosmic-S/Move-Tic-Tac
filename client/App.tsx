@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig } from 'motion/react';
+import { MotionConfig } from 'motion/react';
 import {
   applyMove,
   createInitialState,
@@ -27,19 +27,33 @@ import type {
 import { pickAiMove } from './ai/bot';
 import { soundEngine } from './audio/soundEngine';
 import { HomeMenu } from './components/HomeMenu';
+import { AuthGateModal } from './components/AuthGateModal';
 import { MatchHud } from './components/MatchHud';
 import { ObjectSelectScreen } from './components/ObjectSelectScreen';
 import { ServerWakeOverlay } from './components/ServerWakeOverlay';
 import { VersusScreen } from './components/VersusScreen';
+import {
+  loadCloudProfile,
+  saveCloudProfile,
+  signInWithGooglePopup,
+  signOutFirebase,
+  subscribeToAuth,
+} from './firebase/firebase';
 import { createGameSocket, wakeServer } from './network/socketClient';
 import type { GameSocket } from './network/socketClient';
 import { BoardScene } from './three/BoardScene';
+import {
+  mergeGuestWithCloud,
+  sanitizeProfileForCloud,
+} from './utils/profileSync';
 import {
   getNewlyUnlockedObjects,
   getUnlockedObjectIds,
   loadProfile,
   saveProfile,
 } from './utils/storage';
+
+const AUTH_MODE_KEY = 'move_tic_tac_auth_mode_v1';
 
 type AppScreen = 'menu' | 'select' | 'versus' | 'playing';
 type MatchMode = 'local' | 'ai' | 'friend' | 'casual';
@@ -81,6 +95,38 @@ export default function App() {
   const sessionTokenRef = useRef<string | null>(null);
   const winRecordedTurnRef = useRef<boolean>(false);
   const blockedTimerRef = useRef<number | null>(null);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  const lastSyncedJsonRef = useRef<string>('');
+
+  // Handle ?autostart=1 and ?room=XXXXXX on initial load
+  const initialQuery = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      autostart: params.get('autostart') === '1',
+      room: params.get('room')?.trim().toUpperCase() || '',
+    };
+  }, []);
+
+  // Auth mode & Firebase session state (Google / Guest)
+  const [authReady, setAuthReady] = useState(false);
+  const [authMode, setAuthMode] = useState<'google' | 'guest' | null>(() => {
+    if (initialQuery.autostart) return 'guest';
+    try {
+      const savedMode = window.localStorage.getItem(AUTH_MODE_KEY);
+      return savedMode === 'guest' ? 'guest' : null;
+    } catch {
+      return null;
+    }
+  });
+  const [firebaseUser, setFirebaseUser] = useState<{
+    uid: string;
+    email: string | null;
+    displayName: string | null;
+  } | null>(null);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const unlockedIds = useMemo(
     () => getUnlockedObjectIds(profile.wins),
@@ -118,13 +164,151 @@ export default function App() {
     [],
   );
 
-  // Handle ?autostart=1 and ?room=XXXXXX on initial load
-  const initialQuery = useMemo(() => {
-    const params = new URLSearchParams(window.location.search);
-    return {
-      autostart: params.get('autostart') === '1',
-      room: params.get('room')?.trim().toUpperCase() || '',
+  // Subscribe to Firebase Auth & hydrate cloud profile on Google sign-in
+  useEffect(() => {
+    let active = true;
+    const unsub = subscribeToAuth(async (user) => {
+      if (!active) return;
+      if (user) {
+        setFirebaseUser({
+          uid: user.uid,
+          email: user.email,
+          displayName: user.displayName,
+        });
+        setAuthMode('google');
+        setShowAuthModal(false);
+        setAuthError(null);
+        try {
+          window.localStorage.setItem(AUTH_MODE_KEY, 'google');
+        } catch {
+          // Ignore storage error
+        }
+        setAuthReady(true);
+
+        try {
+          const cloudProfile = await loadCloudProfile(
+            user.uid,
+            profileRef.current,
+          );
+          if (!active) return;
+          const { merged, needsCloudWrite } = mergeGuestWithCloud(
+            cloudProfile,
+            profileRef.current,
+            user.displayName,
+          );
+          lastSyncedJsonRef.current = JSON.stringify(
+            sanitizeProfileForCloud(user.uid, merged),
+          );
+          setProfile(merged);
+          saveProfile(merged);
+          if (needsCloudWrite) {
+            await saveCloudProfile(user.uid, merged);
+          }
+        } catch (err) {
+          console.error('Failed to sync cloud profile:', err);
+        }
+      } else {
+        setFirebaseUser(null);
+        setAuthReady(true);
+        let savedMode: string | null = null;
+        try {
+          savedMode = window.localStorage.getItem(AUTH_MODE_KEY);
+        } catch {
+          savedMode = null;
+        }
+        if (initialQuery.autostart || savedMode === 'guest') {
+          setAuthMode('guest');
+        } else {
+          setAuthMode(null);
+        }
+      }
+    });
+
+    return () => {
+      active = false;
+      unsub();
     };
+  }, [initialQuery.autostart]);
+
+  // Debounced Firestore persistence for Google-authenticated players
+  useEffect(() => {
+    if (!authReady || authMode !== 'google' || !firebaseUser) return;
+    const serialized = JSON.stringify(
+      sanitizeProfileForCloud(firebaseUser.uid, profile),
+    );
+    if (serialized === lastSyncedJsonRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      saveCloudProfile(firebaseUser.uid, profile)
+        .then(() => {
+          lastSyncedJsonRef.current = serialized;
+        })
+        .catch((err) => {
+          console.error('Failed to sync profile to Firestore:', err);
+        });
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [authReady, authMode, firebaseUser, profile]);
+
+  const handleGoogleLogin = useCallback(async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await signInWithGooglePopup();
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        setAuthError(
+          'Google sign-in popup was closed. Try again or continue as Guest.',
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'Browser blocked the sign-in popup. Allow popups or play as Guest.',
+        );
+      } else {
+        setAuthError(
+          'Could not complete Google sign-in. Try again or continue as Guest.',
+        );
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
+  const handleGuestLogin = useCallback(() => {
+    try {
+      window.localStorage.setItem(AUTH_MODE_KEY, 'guest');
+    } catch {
+      // Ignore storage error
+    }
+    setAuthMode('guest');
+    setShowAuthModal(false);
+    setAuthError(null);
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await signOutFirebase();
+    } finally {
+      try {
+        window.localStorage.removeItem(AUTH_MODE_KEY);
+      } catch {
+        // Ignore storage error
+      }
+      lastSyncedJsonRef.current = '';
+      setAuthMode(null);
+      setShowAuthModal(true);
+      setAuthBusy(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -163,15 +347,16 @@ export default function App() {
           setAnnouncement(
             `${res.state.winner === 'P1' ? 'Player 1' : matchMode === 'ai' ? 'Computer' : 'Player 2'} wins!`,
           );
-          const humanWon =
-            matchMode === 'local' ||
-            (matchMode === 'ai' && res.state.winner === 'P1');
-          if (humanWon && !winRecordedTurnRef.current) {
+          if (!winRecordedTurnRef.current) {
             winRecordedTurnRef.current = true;
+            const humanWon =
+              matchMode === 'local' ||
+              (matchMode === 'ai' && res.state.winner === 'P1');
             const prevWins = profile.wins;
-            const nextWins = prevWins + 1;
-            const unlockedNow = getNewlyUnlockedObjects(prevWins, nextWins);
-            setNewlyUnlocked(unlockedNow);
+            const nextWins = humanWon ? prevWins + 1 : prevWins;
+            if (humanWon) {
+              setNewlyUnlocked(getNewlyUnlockedObjects(prevWins, nextWins));
+            }
             updateProfile((p) => ({
               ...p,
               wins: nextWins,
@@ -181,6 +366,13 @@ export default function App() {
         } else if (res.state.status === 'draw') {
           soundEngine.playDraw();
           setAnnouncement('Match ended in a draw.');
+          if (!winRecordedTurnRef.current) {
+            winRecordedTurnRef.current = true;
+            updateProfile((p) => ({
+              ...p,
+              matchesPlayed: p.matchesPlayed + 1,
+            }));
+          }
         } else {
           const nextP =
             res.state.currentPlayer === 'P1'
@@ -247,15 +439,18 @@ export default function App() {
               }
               if (snap.gameState!.status === 'won') {
                 soundEngine.playWin();
-                if (
-                  mySlot &&
-                  snap.gameState!.winner === mySlot &&
-                  !winRecordedTurnRef.current
-                ) {
+                if (!winRecordedTurnRef.current) {
                   winRecordedTurnRef.current = true;
+                  const wonOnline = Boolean(
+                    mySlot && snap.gameState!.winner === mySlot,
+                  );
                   const prevWins = profile.wins;
-                  const nextWins = prevWins + 1;
-                  setNewlyUnlocked(getNewlyUnlockedObjects(prevWins, nextWins));
+                  const nextWins = wonOnline ? prevWins + 1 : prevWins;
+                  if (wonOnline) {
+                    setNewlyUnlocked(
+                      getNewlyUnlockedObjects(prevWins, nextWins),
+                    );
+                  }
                   updateProfile((p) => ({
                     ...p,
                     wins: nextWins,
@@ -264,6 +459,13 @@ export default function App() {
                 }
               } else if (snap.gameState!.status === 'draw') {
                 soundEngine.playDraw();
+                if (!winRecordedTurnRef.current) {
+                  winRecordedTurnRef.current = true;
+                  updateProfile((p) => ({
+                    ...p,
+                    matchesPlayed: p.matchesPlayed + 1,
+                  }));
+                }
               }
             }
             return snap.gameState;
@@ -447,21 +649,29 @@ export default function App() {
     commitLocalMove,
   ]);
 
+  const matchRulesOverrideRef = useRef<RulesConfig | null>(null);
+
   // Start flow handlers
-  const beginLocalMatchSelect = () => {
+  const beginLocalMatchSelect = (presetObject?: DeskObjectId) => {
     soundEngine.playUiTick();
+    matchRulesOverrideRef.current = null;
     setMatchMode('local');
     setSelectSlot('P1');
-    setP1Object('eraser');
-    setP2Object('pen_cap');
+    const chosen = presetObject && unlockedIds.includes(presetObject) ? presetObject : 'eraser';
+    setP1Object(chosen);
+    setP2Object(chosen === 'pen_cap' ? 'eraser' : 'pen_cap');
     setSelectSeconds(SELECT_TIMER_SECONDS);
     setNewlyUnlocked([]);
     winRecordedTurnRef.current = false;
     setScreen('select');
   };
 
-  const beginAiMatchSelect = (difficulty: AiDifficulty) => {
+  const beginAiMatchSelect = (
+    difficulty: AiDifficulty,
+    overrideRules?: RulesConfig,
+  ) => {
     soundEngine.playUiTick();
+    matchRulesOverrideRef.current = overrideRules ?? null;
     setMatchMode('ai');
     setAiDifficulty(difficulty);
     setSelectSlot('P1');
@@ -477,8 +687,9 @@ export default function App() {
     setP1Object(chosenP1);
     setP2Object(chosenP2);
     setScreen('versus');
+    const activeRules = matchRulesOverrideRef.current ?? profile.rulesConfig;
     window.setTimeout(() => {
-      const fresh = createInitialState(profile.rulesConfig, 'P1');
+      const fresh = createInitialState(activeRules, 'P1');
       setGameState(fresh);
       setSelectedCell(null);
       setTurnSeconds(TURN_TIMER_SECONDS);
@@ -863,8 +1074,8 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={profile.reducedMotion ? 'always' : 'user'}>
-      <div className="relative w-full h-full bg-[#171e2d] overflow-hidden">
-        {/* Persistent 3D Tabletop Canvas + Illustrated Horizon Backdrop */}
+      <div className="relative w-full h-full bg-[#110d0a] overflow-hidden">
+        {/* Persistent 3D Classroom School Desk Scene */}
         <BoardScene
           mode={
             screen === 'menu'
@@ -887,13 +1098,15 @@ export default function App() {
           onCellClick={handleCellClick}
         />
 
-        <AnimatePresence mode="wait">
-          {screen === 'menu' && (
+        {screen === 'menu' && (
             <HomeMenu
               key="home-menu"
               playerName={profile.playerName}
+              avatarId={profile.avatarId}
               wins={profile.wins}
-              unlockedCount={unlockedIds.length}
+              matchesPlayed={profile.matchesPlayed}
+              unlockedIds={unlockedIds}
+              theme={profile.theme}
               rulesConfig={profile.rulesConfig}
               soundMuted={profile.soundMuted}
               reducedMotion={profile.reducedMotion}
@@ -905,6 +1118,13 @@ export default function App() {
               onUpdateName={(name) =>
                 updateProfile((p) => ({ ...p, playerName: name }))
               }
+              onUpdateAvatar={(avatarId) =>
+                updateProfile((p) => ({ ...p, avatarId }))
+              }
+              onUpdateTheme={(theme: BoardThemeId) => {
+                soundEngine.playUiTick();
+                updateProfile((p) => ({ ...p, theme }));
+              }}
               onUpdateRules={(rulesConfig: RulesConfig) =>
                 updateProfile((p) => ({ ...p, rulesConfig }))
               }
@@ -927,8 +1147,30 @@ export default function App() {
                 socketRef.current?.emit('casual:cancel');
                 setCasualSearching(false);
               }}
+              authMode={authMode === 'google' ? 'google' : 'guest'}
+              googleEmail={firebaseUser?.email ?? null}
+              authBusy={authBusy}
+              authError={authError}
+              onGoogleLogin={handleGoogleLogin}
+              onSignOut={handleSignOut}
+              onSwitchLoginMode={() => {
+                setAuthError(null);
+                setShowAuthModal(true);
+              }}
             />
           )}
+
+          {screen === 'menu' &&
+            authReady &&
+            !initialQuery.autostart &&
+            (authMode === null || showAuthModal) && (
+              <AuthGateModal
+                busy={authBusy}
+                error={authError}
+                onGoogleLogin={handleGoogleLogin}
+                onGuestLogin={handleGuestLogin}
+              />
+            )}
 
           {screen === 'select' && (
             <ObjectSelectScreen
@@ -986,6 +1228,8 @@ export default function App() {
               p2Name={p2DisplayName}
               p1Object={p1Object}
               p2Object={p2Object}
+              p1AvatarId={profile.avatarId}
+              p2AvatarId={matchMode === 'ai' ? 'pinky' : 'kabir'}
               reducedMotion={profile.reducedMotion}
             />
           )}
@@ -1051,7 +1295,6 @@ export default function App() {
               onExitToMenu={handleExitToMenu}
             />
           )}
-        </AnimatePresence>
 
         <ServerWakeOverlay
           visible={serverWaking}

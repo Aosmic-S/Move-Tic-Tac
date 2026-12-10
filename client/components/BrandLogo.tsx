@@ -4,54 +4,33 @@ interface BrandLogoProps {
 
 export function BrandLogo({ compact = false }: BrandLogoProps) {
   return (
-    <div className="inline-flex items-center gap-3 select-none">
+    <div className="inline-flex flex-col items-start select-none">
+      {/* Slanted athletic geometric 'M' emblem inspired by classroom sports marks */}
       <svg
-        viewBox="0 0 44 44"
-        className={compact ? 'w-8 h-8' : 'w-11 h-11'}
+        viewBox="0 0 92 64"
+        className={compact ? 'w-12 h-8' : 'w-20 h-14 sm:w-24 sm:h-16'}
         aria-hidden="true"
       >
-        <rect
-          x="2"
-          y="2"
-          width="40"
-          height="40"
-          rx="9"
-          fill="#0d192e"
-          stroke="#faf6d8"
-          strokeOpacity="0.35"
-          strokeWidth="2"
-        />
-        {/* 3x3 minimal grid lines */}
-        <line x1="16" y1="8" x2="16" y2="36" stroke="#476696" strokeWidth="2" strokeLinecap="round" />
-        <line x1="28" y1="8" x2="28" y2="36" stroke="#476696" strokeWidth="2" strokeLinecap="round" />
-        <line x1="8" y1="16" x2="36" y2="16" stroke="#476696" strokeWidth="2" strokeLinecap="round" />
-        <line x1="8" y1="28" x2="36" y2="28" stroke="#476696" strokeWidth="2" strokeLinecap="round" />
-        {/* P1 piece & sliding arrow */}
-        <circle cx="12" cy="12" r="3.4" fill="#fde68a" />
-        <path
-          d="M17 12 H24 M22 9.5 L25 12 L22 14.5"
-          stroke="#fde68a"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-        {/* P2 piece */}
-        <rect x="29" y="29" width="6" height="6" rx="1.5" fill="#7dd3fc" />
+        <defs>
+          <linearGradient id="bb-brand-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#fbf2e1" />
+            <stop offset="56%" stopColor="#fbf2e1" />
+            <stop offset="100%" stopColor="#ff5a0a" />
+          </linearGradient>
+        </defs>
+        <polygon points="8,58 24,8 40,8 24,58" fill="#fbf2e1" />
+        <polygon points="24,8 40,8 48,36 37,43" fill="url(#bb-brand-grad)" />
+        <polygon points="48,36 62,8 78,8 55,49" fill="#ff5a0a" />
+        <polygon points="62,8 78,8 65,58 49,58" fill="#fbf2e1" />
       </svg>
-      <div className="flex flex-col leading-none">
+      <div className="mt-1 flex items-baseline gap-2 leading-none">
         <span
-          className={`font-display-marker tracking-wide text-[#faf6d8] title-text-shadow ${
-            compact ? 'text-lg' : 'text-3xl sm:text-4xl'
+          className={`font-display-condensed italic font-bold uppercase tracking-[0.14em] text-[#fbf2e1] title-text-shadow ${
+            compact ? 'text-lg' : 'text-xl sm:text-2xl'
           }`}
         >
           MOVE TIC TAC
         </span>
-        {!compact && (
-          <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#e5eef9] title-text-shadow mt-1">
-            Desk Marks In Motion
-          </span>
-        )}
       </div>
     </div>
   );

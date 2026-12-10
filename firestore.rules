@@ -1,0 +1,150 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidRulesConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll([
+          'adjacency',
+          'maxPiecesPerPlayer',
+          'maxTurns',
+          'vanishingMarks',
+          'shiftingBoard',
+          'shiftInterval',
+          'noWinOnPlacement'
+        ])
+        && cfg.keys().hasOnly([
+          'adjacency',
+          'maxPiecesPerPlayer',
+          'maxTurns',
+          'vanishingMarks',
+          'shiftingBoard',
+          'shiftInterval',
+          'noWinOnPlacement'
+        ])
+        && cfg.adjacency in ['lines', 'orthogonal', 'all']
+        && cfg.maxPiecesPerPlayer is int
+        && cfg.maxPiecesPerPlayer >= 3
+        && cfg.maxPiecesPerPlayer <= 5
+        && cfg.maxTurns is int
+        && cfg.maxTurns >= 10
+        && cfg.maxTurns <= 200
+        && cfg.vanishingMarks is bool
+        && cfg.shiftingBoard is bool
+        && cfg.shiftInterval is int
+        && cfg.shiftInterval >= 1
+        && cfg.shiftInterval <= 20
+        && cfg.noWinOnPlacement is bool;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'playerName',
+          'avatarId',
+          'wins',
+          'matchesPlayed',
+          'theme',
+          'soundMuted',
+          'reducedMotion',
+          'highContrast',
+          'rulesConfig',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'playerName',
+          'avatarId',
+          'wins',
+          'matchesPlayed',
+          'theme',
+          'soundMuted',
+          'reducedMotion',
+          'highContrast',
+          'rulesConfig',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.playerName is string
+        && data.playerName.size() >= 1
+        && data.playerName.size() <= 20
+        && data.avatarId in ['arjun', 'pinky', 'kabir', 'tanya', 'raju', 'vikram']
+        && data.wins is int
+        && data.wins >= 0
+        && data.wins <= 100000
+        && data.matchesPlayed is int
+        && data.matchesPlayed >= 0
+        && data.matchesPlayed <= 100000
+        && data.matchesPlayed >= data.wins
+        && data.theme in ['school_desk', 'notebook_page', 'blackboard', 'back_bench', 'sand']
+        && data.soundMuted is bool
+        && data.reducedMotion is bool
+        && data.highContrast is bool
+        && isValidRulesConfig(data.rulesConfig)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'playerName',
+          'avatarId',
+          'wins',
+          'matchesPlayed',
+          'theme',
+          'soundMuted',
+          'reducedMotion',
+          'highContrast',
+          'rulesConfig',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}

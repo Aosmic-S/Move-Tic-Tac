@@ -53,13 +53,16 @@ export function getAdjacentCells(
   for (let dr = -1; dr <= 1; dr++) {
     for (let dc = -1; dc <= 1; dc++) {
       if (dr === 0 && dc === 0) continue;
-      if (adjacency === 'orthogonal' && Math.abs(dr) + Math.abs(dc) !== 1) {
+      const isOrtho = Math.abs(dr) + Math.abs(dc) === 1;
+      if (adjacency === 'orthogonal' && !isOrtho) {
         continue;
       }
       const next = getCellFromRowCol(row + dr, col + dc);
-      if (next !== null) {
-        neighbors.push(next);
+      if (next === null) continue;
+      if (adjacency === 'lines' && !isOrtho && cell !== 4 && next !== 4) {
+        continue;
       }
+      neighbors.push(next);
     }
   }
 
@@ -79,6 +82,10 @@ export function areCellsAdjacent(
 
   if (adjacency === 'orthogonal') {
     return dr + dc === 1;
+  }
+  if (adjacency === 'lines') {
+    if (dr + dc === 1) return true;
+    return dr === 1 && dc === 1 && (from === 4 || to === 4);
   }
   return Math.max(dr, dc) === 1;
 }

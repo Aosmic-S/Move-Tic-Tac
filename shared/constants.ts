@@ -29,7 +29,7 @@ export const WINNING_LINES: readonly (readonly [CellIndex, CellIndex, CellIndex]
 ] as const;
 
 export const DEFAULT_RULES_CONFIG: RulesConfig = {
-  adjacency: 'all',
+  adjacency: 'lines',
   maxPiecesPerPlayer: 3,
   maxTurns: 50,
   vanishingMarks: false,

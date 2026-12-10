@@ -2,7 +2,7 @@ export type PlayerId = 'P1' | 'P2';
 
 export type CellIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
-export type AdjacencyMode = 'orthogonal' | 'all';
+export type AdjacencyMode = 'lines' | 'orthogonal' | 'all';
 
 export type TurnPhase = 'placement' | 'movement';
 

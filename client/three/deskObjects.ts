@@ -47,26 +47,54 @@ function createPaperTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function makeRoundedBoxHole(w: number, h: number, r: number): THREE.Path {
+  const p = new THREE.Path();
+  const hw = w / 2;
+  const hh = h / 2;
+  // Clockwise winding for shape holes
+  p.moveTo(-hw + r, -hh);
+  p.quadraticCurveTo(-hw, -hh, -hw, -hh + r);
+  p.lineTo(-hw, hh - r);
+  p.quadraticCurveTo(-hw, hh, -hw + r, hh);
+  p.lineTo(hw - r, hh);
+  p.quadraticCurveTo(hw, hh, hw, hh - r);
+  p.lineTo(hw, -hh + r);
+  p.quadraticCurveTo(hw, -hh, hw - r, -hh);
+  p.closePath();
+  return p;
+}
+
 function addTeamBaseRing(
   group: THREE.Group,
   owner: PlayerId,
   radius: number,
 ): void {
   const palette = PLAYER_COLORS[owner];
-  const ringGeo = new THREE.TorusGeometry(radius, 0.032, 10, 32);
-  ringGeo.rotateX(Math.PI / 2);
-  const ringMat = new THREE.MeshStandardMaterial({
+  const outerSide = radius * 1.98;
+  const innerSide = radius * 1.72;
+  const frameShape = makeRoundedBoxShape(outerSide, outerSide, 0.055);
+  frameShape.holes.push(makeRoundedBoxHole(innerSide, innerSide, 0.038));
+
+  const frameGeo = new THREE.ExtrudeGeometry(frameShape, {
+    depth: 0.032,
+    bevelEnabled: true,
+    bevelThickness: 0.01,
+    bevelSize: 0.01,
+    bevelSegments: 2,
+  });
+  frameGeo.rotateX(-Math.PI / 2);
+  const frameMat = new THREE.MeshStandardMaterial({
     color: palette.primary,
     roughness: 0.35,
     metalness: 0.25,
     emissive: palette.primary,
     emissiveIntensity: 0.14,
   });
-  const ring = new THREE.Mesh(ringGeo, ringMat);
-  ring.position.y = 0.025;
-  ring.castShadow = false;
-  ring.receiveShadow = true;
-  group.add(ring);
+  const frame = new THREE.Mesh(frameGeo, frameMat);
+  frame.position.y = 0.012;
+  frame.castShadow = false;
+  frame.receiveShadow = true;
+  group.add(frame);
 }
 
 export function createDeskObjectGroup(

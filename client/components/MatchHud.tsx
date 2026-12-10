@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Crown,
   Eye,
+  Handshake,
+  LayoutGrid,
+  LogOut,
+  Palette,
+  RotateCcw,
+  SkipForward,
   Volume2,
   VolumeX,
-  SkipForward,
-  Palette,
-  LogOut,
-  RotateCcw,
-  Crown,
-  Handshake,
   X,
-  LayoutGrid,
 } from 'lucide-react';
 import {
   BOARD_THEMES,
@@ -32,7 +32,7 @@ interface MatchHudProps {
   p2Name: string;
   p1Object: DeskObjectId;
   p2Object: DeskObjectId;
-  localSlot: PlayerId | null; // null in local pass-and-play
+  localSlot: PlayerId | null;
   isMyTurn: boolean;
   secondsLeft: number;
   theme: BoardThemeId;
@@ -84,7 +84,6 @@ export function MatchHud({
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [inspectingBoard, setInspectingBoard] = useState(false);
 
-  // Reset board-inspection mode whenever a fresh match starts
   useEffect(() => {
     if (gameState.status === 'playing') {
       setInspectingBoard(false);
@@ -104,26 +103,33 @@ export function MatchHud({
     gameState.board.filter((c) => c?.owner === gameState.currentPlayer)
       .length >= gameState.config.maxPiecesPerPlayer;
 
-  const p1ObjMeta = DESK_OBJECTS.find((o) => o.id === p1Object) ?? DESK_OBJECTS[0];
-  const p2ObjMeta = DESK_OBJECTS.find((o) => o.id === p2Object) ?? DESK_OBJECTS[1];
+  const p1ObjMeta =
+    DESK_OBJECTS.find((o) => o.id === p1Object) ?? DESK_OBJECTS[0];
+  const p2ObjMeta =
+    DESK_OBJECTS.find((o) => o.id === p2Object) ?? DESK_OBJECTS[1];
 
   const isWin = gameState.status === 'won';
   const isDraw = gameState.status === 'draw';
   const winnerSlot = gameState.winner;
 
   const didLocalLose =
-    isWin && localSlot !== null && winnerSlot !== null && winnerSlot !== localSlot;
+    isWin &&
+    localSlot !== null &&
+    winnerSlot !== null &&
+    winnerSlot !== localSlot;
 
   const outcomeTitle = (() => {
     if (isWin) {
       if (localSlot) {
-        return winnerSlot === localSlot ? 'You Won!' : `${winnerSlot === 'P1' ? p1Name : p2Name} Won`;
+        return winnerSlot === localSlot
+          ? 'YOU WON'
+          : `${(winnerSlot === 'P1' ? p1Name : p2Name).toUpperCase()} WON`;
       }
       const winName = winnerSlot === 'P1' ? p1Name : p2Name;
-      return `${winName} Won!`;
+      return `${winName.toUpperCase()} WON`;
     }
     if (isDraw) {
-      return 'Draw';
+      return 'DRAW';
     }
     return '';
   })();
@@ -150,87 +156,67 @@ export function MatchHud({
 
   return (
     <motion.div
-      initial={reducedMotion ? false : { opacity: 0 }}
+      initial={false}
       animate={{ opacity: 1 }}
       exit={reducedMotion ? undefined : { opacity: 0 }}
-      transition={{ duration: 0.24 }}
+      transition={{ duration: 0.16 }}
       className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-5"
     >
-      {/* Screen-reader live turn & outcome announcements */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
-      {/* Top HUD: Turn indicator + 20s timer in twilight horizon theme */}
+      {/* Top Sharp Backbench Turn Bar */}
       <header className="flex flex-col items-center gap-2">
-        <motion.div
-          initial={reducedMotion ? false : { y: -18, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-          className="pointer-events-auto flex items-center justify-between gap-3 w-full max-w-xl px-4 py-2.5 rounded-xl bg-[#0d192e]/78 border border-[#faf6d8]/22 shadow-xl"
-        >
-          <motion.div
-            key={`${gameState.turnCount}-${gameState.currentPlayer}-${gameState.status}`}
-            initial={reducedMotion ? false : { opacity: 0.4, x: -6 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.2 }}
-            className="flex items-center gap-2.5 min-w-0"
-          >
+        <div className="pointer-events-auto flex items-center justify-between gap-3 w-full max-w-xl px-4 py-2.5 bb-panel shadow-xl">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className={`w-3 h-3 rounded-full shrink-0 transition-colors ${
+              className={`w-2.5 h-2.5 rounded-[1px] shrink-0 ${
                 gameState.currentPlayer === 'P1'
-                  ? 'bg-[#fde68a]'
+                  ? 'bg-[#ff5a0a]'
                   : 'bg-sky-300'
               }`}
             />
             <div className="min-w-0">
-              <div className="font-display-marker text-base sm:text-lg tracking-wide text-[#faf6d8] title-text-shadow truncate leading-tight">
+              <div className="font-display-condensed font-extrabold text-lg sm:text-xl uppercase tracking-wide text-[#fbf2e1] truncate leading-none">
                 {gameState.status === 'playing'
                   ? `${activeName}'s Turn`
                   : `${outcomeTitle} · ${scoreReadout}`}
               </div>
-              <div className="text-[11px] uppercase tracking-wider text-[#cbd9ed]">
+              <div className="mt-0.5 text-[11px] uppercase tracking-wider text-[#fbf2e1]/70">
                 {gameState.status === 'playing'
-                  ? `${phase === 'placement' ? 'Place a mark (no 3-in-a-row yet)' : 'Slide a mark'} · Turn ${gameState.turnCount + 1}`
+                  ? `${
+                      phase === 'placement'
+                        ? gameState.config.noWinOnPlacement
+                          ? 'Place mark (no 3-in-a-row yet)'
+                          : 'Place mark'
+                        : 'Slide mark'
+                    } · Turn ${gameState.turnCount + 1}`
                   : `${outcomeMethod} · ${gameState.turnCount} turns`}
               </div>
             </div>
-          </motion.div>
+          </div>
 
           <div className="flex items-center gap-3 shrink-0">
             {localSlot && gameState.status === 'playing' && (
-              <span className="hidden sm:inline text-xs font-semibold text-[#e5eef9]">
+              <span className="hidden sm:inline text-xs font-semibold text-[#fbf2e1]/80">
                 {isMyTurn ? 'Your move' : 'Waiting...'}
               </span>
             )}
-            <motion.div
-              animate={
-                secondsLeft <= 5 &&
-                gameState.status === 'playing' &&
-                !reducedMotion
-                  ? { scale: [1, 1.08, 1] }
-                  : { scale: 1 }
-              }
-              transition={{
-                repeat:
-                  secondsLeft <= 5 && gameState.status === 'playing'
-                    ? Infinity
-                    : 0,
-                duration: 0.65,
-              }}
-              className={`px-2.5 py-1 rounded-lg border font-display-marker text-base tabular-nums ${
+            <div
+              className={`px-2.5 py-1 rounded-[2px] border font-display-condensed font-bold text-lg tabular-nums ${
                 secondsLeft <= 5 && gameState.status === 'playing'
                   ? 'border-red-400/75 bg-red-500/20 text-red-200'
-                  : 'border-[#faf6d8]/25 bg-[#081223]/80 text-[#faf6d8]'
+                  : 'border-[#fff4e4]/20 bg-[#090706] text-[#fbf2e1]'
               }`}
               aria-label={`${secondsLeft} seconds left in turn`}
             >
               {gameState.status === 'playing' ? `${secondsLeft}s` : scoreReadout}
-            </motion.div>
+            </div>
           </div>
-        </motion.div>
+        </div>
 
-        {/* Contextual compact alerts */}
+        {/* Contextual Compact Alerts */}
         <AnimatePresence>
           {(blockedNotice ||
             shiftWarning ||
@@ -246,23 +232,23 @@ export function MatchHud({
                 <span
                   role="status"
                   data-testid="blocked-placement-notice"
-                  className="px-3 py-1 rounded-md bg-[#3c161b]/90 border border-red-400/60 text-xs font-semibold text-red-100 shadow-lg"
+                  className="px-3 py-1 rounded-[2px] bg-[#2a1210] border border-[#ff5a0a] text-xs font-semibold text-[#fbf2e1] shadow-lg"
                 >
                   {blockedNotice}
                 </span>
               )}
               {shiftWarning && (
-                <span className="px-2.5 py-1 rounded-md bg-[#0d192e]/85 border border-[#fde68a]/45 text-xs font-semibold text-[#fde68a] shadow">
-                  Board shifts after this turn
+                <span className="px-2.5 py-1 rounded-[2px] bb-panel border-[#ff5a0a]/60 text-xs font-semibold text-[#ff5a0a]">
+                  Desk shifts after this turn
                 </span>
               )}
               {vanishWarning && (
-                <span className="px-2.5 py-1 rounded-md bg-[#3c161b]/85 border border-red-400/50 text-xs font-semibold text-red-200 shadow">
+                <span className="px-2.5 py-1 rounded-[2px] bg-[#2a1210] border border-red-400/60 text-xs font-semibold text-red-200">
                   Placing vanishes your oldest mark
                 </span>
               )}
               {opponentDisconnectedSeconds !== null && (
-                <span className="px-2.5 py-1 rounded-md bg-[#0d192e]/90 border border-[#fde68a]/60 text-xs font-semibold text-[#fde68a] tabular-nums shadow">
+                <span className="px-2.5 py-1 rounded-[2px] bb-panel border-[#ff5a0a] text-xs font-semibold text-[#fbf2e1] tabular-nums">
                   Opponent disconnected · Forfeit in {opponentDisconnectedSeconds}s
                 </span>
               )}
@@ -271,18 +257,18 @@ export function MatchHud({
         </AnimatePresence>
       </header>
 
-      {/* Bottom Compact Action Dock (or Chess-style Post-Match Review Strip when inspecting board) */}
+      {/* Bottom Compact Action Dock */}
       <footer className="flex flex-col items-center gap-2">
         <AnimatePresence>
           {themePickerOpen && (
             <motion.div
-              initial={reducedMotion ? false : { opacity: 0, y: 10, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={reducedMotion ? undefined : { opacity: 0, y: 8, scale: 0.96 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="pointer-events-auto flex flex-wrap justify-center gap-1.5 p-2 rounded-xl bg-[#0d192e]/88 border border-[#faf6d8]/22 shadow-2xl"
+              initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reducedMotion ? undefined : { opacity: 0, y: 6 }}
+              transition={{ duration: 0.16 }}
+              className="pointer-events-auto flex flex-wrap justify-center gap-1.5 p-2 bb-panel shadow-2xl"
               role="radiogroup"
-              aria-label="Board theme"
+              aria-label="Desk theme"
             >
               {BOARD_THEMES.map((t) => (
                 <button
@@ -292,14 +278,14 @@ export function MatchHud({
                     onChangeTheme(t.id);
                     setThemePickerOpen(false);
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition-transform active:scale-95 ${
+                  className={`px-3 py-1.5 rounded-[2px] text-xs font-bold flex items-center gap-1.5 border transition-colors cursor-pointer ${
                     theme === t.id
-                      ? 'border-[#faf6d8] bg-[#faf6d8]/18 text-[#faf6d8]'
-                      : 'border-[#faf6d8]/15 bg-[#081223]/75 text-[#cbd9ed] hover:border-[#faf6d8]/45'
+                      ? 'border-[#fbf2e1] bg-[#fbf2e1] text-[#120e0b]'
+                      : 'border-[#fff4e4]/17 bg-[#090706] text-[#fbf2e1]/80 hover:border-[#fff4e4]/45'
                   }`}
                 >
                   <span
-                    className="w-2.5 h-2.5 rounded-full"
+                    className="w-2.5 h-2.5 rounded-[1px]"
                     style={{ backgroundColor: t.previewColor }}
                   />
                   {t.name}
@@ -310,19 +296,15 @@ export function MatchHud({
         </AnimatePresence>
 
         {gameState.status !== 'playing' && inspectingBoard ? (
-          <motion.div
-            initial={reducedMotion ? false : { y: 14, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 max-w-[calc(100vw-24px)] px-3 py-2 rounded-xl bg-[#0d192e]/90 border border-[#faf6d8]/25 shadow-2xl"
-          >
-            <span className="font-display-marker text-sm sm:text-base text-[#faf6d8] px-1 whitespace-nowrap tabular-nums">
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 max-w-[calc(100vw-24px)] px-3 py-2 bb-panel shadow-2xl">
+            <span className="font-display-condensed font-bold text-base uppercase text-[#fbf2e1] px-1 whitespace-nowrap tabular-nums">
               {outcomeTitle} · {scoreReadout}
             </span>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setInspectingBoard(false)}
-                className="px-2.5 py-1.5 rounded-lg bg-[#162744] hover:bg-[#1f355c] border border-[#faf6d8]/15 text-xs font-bold text-[#e5eef9] whitespace-nowrap"
+                className="px-3 py-1.5 rounded-[2px] bg-[#1b1511] hover:bg-[#271e18] border border-[#fff4e4]/20 text-xs font-bold text-[#fbf2e1] whitespace-nowrap cursor-pointer"
               >
                 Result Card
               </button>
@@ -331,7 +313,7 @@ export function MatchHud({
                 data-start="true"
                 disabled={isOnline && rematchVoted}
                 onClick={onRematch}
-                className="px-3 py-1.5 rounded-lg bg-[#faf6d8] hover:bg-[#fde68a] disabled:bg-[#182946] disabled:text-zinc-400 text-[#0d192e] font-display-marker text-xs uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap"
+                className="px-3 py-1.5 rounded-[2px] bg-[#ff5a0a] hover:bg-[#ff6d24] disabled:bg-[#1e1713] disabled:text-[#fbf2e1]/40 text-[#120e0b] font-display-condensed font-extrabold text-sm uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Rematch
@@ -339,19 +321,14 @@ export function MatchHud({
               <button
                 type="button"
                 onClick={onExitToMenu}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#cbd9ed] hover:bg-white/10 whitespace-nowrap"
+                className="px-2.5 py-1.5 rounded-[2px] text-xs font-semibold text-[#fbf2e1]/75 hover:bg-white/10 whitespace-nowrap cursor-pointer"
               >
                 Menu
               </button>
             </div>
-          </motion.div>
+          </div>
         ) : (
-          <motion.div
-            initial={reducedMotion ? false : { y: 18, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-            className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-3 py-2 rounded-xl bg-[#0d192e]/78 border border-[#faf6d8]/22 shadow-xl"
-          >
+          <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 bb-panel shadow-xl">
             <button
               type="button"
               tabIndex={-1}
@@ -359,12 +336,12 @@ export function MatchHud({
                 e.currentTarget.blur();
                 setThemePickerOpen((v) => !v);
               }}
-              aria-label="Switch board theme"
+              aria-label="Switch desk theme"
               aria-expanded={themePickerOpen}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#faf6d8] hover:bg-white/10 transition-transform active:scale-95"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] text-xs font-semibold text-[#fbf2e1] hover:bg-white/10 cursor-pointer"
             >
-              <Palette className="w-4 h-4 text-[#fde68a]" />
-              <span className="hidden sm:inline">Theme</span>
+              <Palette className="w-4 h-4 text-[#ff5a0a]" />
+              <span className="hidden sm:inline">Desk</span>
             </button>
 
             <button
@@ -379,10 +356,10 @@ export function MatchHud({
                   ? 'Switch to angled view'
                   : 'Switch to top-down view'
               }
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-transform active:scale-95 ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] text-xs font-semibold cursor-pointer ${
                 cameraView === 'top'
-                  ? 'bg-[#faf6d8]/20 text-[#fde68a]'
-                  : 'text-[#faf6d8] hover:bg-white/10'
+                  ? 'bg-[#fbf2e1] text-[#120e0b]'
+                  : 'text-[#fbf2e1] hover:bg-white/10'
               }`}
             >
               <Eye className="w-4 h-4" />
@@ -399,12 +376,12 @@ export function MatchHud({
                 onToggleSound();
               }}
               aria-label={soundMuted ? 'Unmute sound' : 'Mute sound'}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#faf6d8] hover:bg-white/10 transition-transform active:scale-95"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] text-xs font-semibold text-[#fbf2e1] hover:bg-white/10 cursor-pointer"
             >
               {soundMuted ? (
-                <VolumeX className="w-4 h-4 text-[#cbd9ed]" />
+                <VolumeX className="w-4 h-4 text-[#fbf2e1]/55" />
               ) : (
-                <Volume2 className="w-4 h-4 text-emerald-300" />
+                <Volume2 className="w-4 h-4 text-[#ff5a0a]" />
               )}
               <span className="hidden sm:inline">
                 {soundMuted ? 'Muted' : 'Sound'}
@@ -420,13 +397,13 @@ export function MatchHud({
                 onSkipTurn();
               }}
               aria-label="Skip turn"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#faf6d8] hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-transform active:scale-95"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] text-xs font-semibold text-[#fbf2e1] hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <SkipForward className="w-4 h-4" />
               <span>Skip</span>
             </button>
 
-            <div className="w-px h-5 bg-[#faf6d8]/20" />
+            <div className="w-px h-5 bg-[#fff4e4]/18" />
 
             <button
               type="button"
@@ -436,16 +413,16 @@ export function MatchHud({
                 onExitToMenu();
               }}
               aria-label="Exit to menu"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#e5eef9] hover:bg-white/10 hover:text-[#faf6d8] transition-transform active:scale-95"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] text-xs font-semibold text-[#fbf2e1]/80 hover:bg-white/10 hover:text-[#fbf2e1] cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">Menu</span>
             </button>
-          </motion.div>
+          </div>
         )}
       </footer>
 
-      {/* Chess-style Post-Match Summary Card harmonized with Homescreen Horizon Palette */}
+      {/* Chess-style Post-Match Summary Card in Sharp Backbench Aesthetic */}
       <AnimatePresence>
         {gameState.status !== 'playing' && !inspectingBoard && (
           <motion.div
@@ -455,120 +432,120 @@ export function MatchHud({
             initial={reducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={reducedMotion ? undefined : { opacity: 0 }}
-            transition={{ duration: 0.22 }}
-            className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#081223]/35 p-4"
+            transition={{ duration: 0.2 }}
+            className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#090706]/55 p-4"
             data-testid="match-over-modal"
           >
             <motion.div
-              initial={reducedMotion ? false : { opacity: 0, scale: 0.9, y: 16 }}
+              initial={reducedMotion ? false : { opacity: 0, scale: 0.94, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={reducedMotion ? undefined : { opacity: 0, scale: 0.94 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 25 }}
-              className="w-full max-w-[360px] rounded-2xl overflow-hidden border border-[#faf6d8]/25 bg-[#0d192e]/95 shadow-2xl"
+              exit={reducedMotion ? undefined : { opacity: 0, scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+              className="w-full max-w-[368px] rounded-[2px] overflow-hidden border border-[#fff4e4]/25 bg-[#120e0b] shadow-2xl"
             >
-              {/* Colored Result Header Banner (Chess.com structure + Horizon Meadow/Sky colors) */}
+              {/* Result Header Banner */}
               <div
                 className={`relative px-5 py-4 text-center ${
                   isDraw
-                    ? 'bg-[#3b4e69]'
+                    ? 'bg-[#2a2420] text-[#fbf2e1]'
                     : didLocalLose
-                      ? 'bg-[#a63632]'
-                      : 'bg-[#4b8541]'
+                      ? 'bg-[#8f2924] text-[#fbf2e1]'
+                      : 'bg-[#ff5a0a] text-[#120e0b]'
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => setInspectingBoard(true)}
                   aria-label="Minimize result to view board"
-                  className="absolute right-3 top-3 p-1 rounded-md text-[#faf6d8]/85 hover:text-[#faf6d8] hover:bg-black/20"
+                  className="absolute right-3 top-3 p-1 rounded-[2px] hover:bg-black/15 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
 
                 <div className="inline-flex items-center justify-center gap-2">
                   {isWin ? (
-                    <Crown className="w-5 h-5 text-[#fde68a]" />
+                    <Crown className="w-5 h-5" />
                   ) : (
-                    <Handshake className="w-5 h-5 text-[#e5eef9]" />
+                    <Handshake className="w-5 h-5" />
                   )}
-                  <h2 className="font-display-marker text-2xl sm:text-3xl tracking-wide text-[#faf6d8] title-text-shadow">
+                  <h2 className="font-display-condensed font-extrabold text-3xl uppercase tracking-wide leading-none">
                     {outcomeTitle}
                   </h2>
                 </div>
-                <p className="text-xs font-semibold uppercase tracking-widest text-[#faf6d8]/90 mt-0.5">
+                <p className="text-xs font-bold uppercase tracking-widest opacity-85 mt-1">
                   {outcomeMethod}
                 </p>
               </div>
 
-              {/* Matchup & Score Row (P1 vs P2 with 1 - 0 / 1/2 - 1/2) */}
+              {/* Matchup & Score Row (1 - 0 / 0 - 1 / ½ - ½) */}
               <div className="p-5">
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-                  {/* P1 tile */}
+                  {/* P1 Tile */}
                   <div className="flex flex-col items-center text-center min-w-0">
                     <div
-                      className={`relative w-12 h-12 rounded-xl flex items-center justify-center font-black text-sm border-2 ${
+                      className={`relative w-12 h-12 rounded-[2px] flex items-center justify-center border ${
                         winnerSlot === 'P1'
-                          ? 'border-[#6db35d] bg-[#142542] text-[#fde68a]'
-                          : 'border-[#faf6d8]/18 bg-[#081223] text-[#cbd9ed]'
+                          ? 'border-[#ff5a0a] bg-[#1f1813]'
+                          : 'border-[#fff4e4]/18 bg-[#090706]'
                       }`}
                     >
                       <span
-                        className="w-4 h-4 rounded-full"
+                        className="w-4 h-4 rounded-[1px]"
                         style={{ backgroundColor: p1ObjMeta.accentColor }}
                       />
                       {winnerSlot === 'P1' && (
                         <span
                           aria-label="Winner"
-                          className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-[#6db35d] text-[#081223] flex items-center justify-center shadow"
+                          className="absolute -top-2 -right-2 w-5 h-5 rounded-[2px] bg-[#ff5a0a] text-[#120e0b] flex items-center justify-center"
                         >
                           <Crown className="w-3 h-3" />
                         </span>
                       )}
                     </div>
-                    <div className="mt-2 text-xs font-bold text-[#faf6d8] truncate w-full">
+                    <div className="mt-2 text-xs font-bold text-[#fbf2e1] truncate w-full">
                       {p1Name}
                     </div>
-                    <div className="text-[11px] text-[#cbd9ed] truncate w-full">
+                    <div className="text-[11px] text-[#fbf2e1]/65 truncate w-full">
                       {p1ObjMeta.name}
                     </div>
                   </div>
 
                   {/* Center Score */}
                   <div className="text-center px-1">
-                    <div className="font-display-marker text-2xl sm:text-3xl text-[#faf6d8] tabular-nums tracking-tight title-text-shadow">
+                    <div className="font-display-condensed font-extrabold text-3xl text-[#fbf2e1] tabular-nums tracking-tight leading-none">
                       {scoreReadout}
                     </div>
-                    <div className="text-[10px] uppercase tracking-widest text-[#cbd9ed] mt-0.5 tabular-nums">
+                    <div className="text-[10px] font-semibold uppercase tracking-widest text-[#fbf2e1]/60 mt-1 tabular-nums">
                       {gameState.turnCount} Moves
                     </div>
                   </div>
 
-                  {/* P2 tile */}
+                  {/* P2 Tile */}
                   <div className="flex flex-col items-center text-center min-w-0">
                     <div
-                      className={`relative w-12 h-12 rounded-xl flex items-center justify-center font-black text-sm border-2 ${
+                      className={`relative w-12 h-12 rounded-[2px] flex items-center justify-center border ${
                         winnerSlot === 'P2'
-                          ? 'border-[#6db35d] bg-[#142542] text-sky-300'
-                          : 'border-[#faf6d8]/18 bg-[#081223] text-[#cbd9ed]'
+                          ? 'border-[#ff5a0a] bg-[#1f1813]'
+                          : 'border-[#fff4e4]/18 bg-[#090706]'
                       }`}
                     >
                       <span
-                        className="w-4 h-4 rounded-full"
+                        className="w-4 h-4 rounded-[1px]"
                         style={{ backgroundColor: p2ObjMeta.accentColor }}
                       />
                       {winnerSlot === 'P2' && (
                         <span
                           aria-label="Winner"
-                          className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-[#6db35d] text-[#081223] flex items-center justify-center shadow"
+                          className="absolute -top-2 -right-2 w-5 h-5 rounded-[2px] bg-[#ff5a0a] text-[#120e0b] flex items-center justify-center"
                         >
                           <Crown className="w-3 h-3" />
                         </span>
                       )}
                     </div>
-                    <div className="mt-2 text-xs font-bold text-[#faf6d8] truncate w-full">
+                    <div className="mt-2 text-xs font-bold text-[#fbf2e1] truncate w-full">
                       {p2Name}
                     </div>
-                    <div className="text-[11px] text-[#cbd9ed] truncate w-full">
+                    <div className="text-[11px] text-[#fbf2e1]/65 truncate w-full">
                       {p2ObjMeta.name}
                     </div>
                   </div>
@@ -576,15 +553,11 @@ export function MatchHud({
 
                 {/* Unlocked Object Callout */}
                 {newlyUnlocked.length > 0 && (
-                  <motion.div
-                    initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="mt-4 p-2.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 text-center"
-                  >
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                      Unlocked Desk Piece
+                  <div className="mt-4 p-2.5 rounded-[2px] border border-[#ff5a0a]/55 bg-[#ff5a0a]/12 text-center">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#ff5a0a]">
+                      Unlocked In Bench Drawer
                     </div>
-                    <div className="text-xs font-bold text-[#faf6d8] mt-0.5">
+                    <div className="text-xs font-bold text-[#fbf2e1] mt-0.5">
                       {newlyUnlocked
                         .map(
                           (id) =>
@@ -592,18 +565,17 @@ export function MatchHud({
                         )
                         .join(', ')}
                     </div>
-                  </motion.div>
+                  </div>
                 )}
 
                 {/* Action Stack */}
                 <div className="mt-5 flex flex-col gap-2">
-                  <motion.button
+                  <button
                     type="button"
                     data-start="true"
                     disabled={isOnline && rematchVoted}
-                    whileTap={reducedMotion ? undefined : { scale: 0.98 }}
                     onClick={onRematch}
-                    className="w-full py-3 px-4 rounded-xl bg-[#faf6d8] hover:bg-[#fde68a] disabled:bg-[#192b4a] disabled:text-zinc-400 text-[#0d192e] font-display-marker text-base uppercase tracking-wider inline-flex items-center justify-center gap-2 shadow cursor-pointer"
+                    className="w-full py-3 px-4 rounded-[2px] bg-[#fbf2e1] hover:bg-white disabled:bg-[#1e1713] disabled:text-[#fbf2e1]/40 text-[#120e0b] font-display-condensed font-extrabold text-lg uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" />
                     {isOnline
@@ -613,21 +585,21 @@ export function MatchHud({
                           ? 'Accept Rematch'
                           : 'Rematch'
                       : 'Rematch'}
-                  </motion.button>
+                  </button>
 
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setInspectingBoard(true)}
-                      className="py-2.5 px-3 rounded-xl bg-[#162744] hover:bg-[#1f355c] border border-[#faf6d8]/15 text-xs font-bold text-[#faf6d8] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="py-2.5 px-3 rounded-[2px] bg-[#1c1511] hover:bg-[#281e18] border border-[#fff4e4]/18 text-xs font-bold uppercase tracking-wider text-[#fbf2e1] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <LayoutGrid className="w-3.5 h-3.5" />
-                      View Board
+                      View Desk
                     </button>
                     <button
                       type="button"
                       onClick={onExitToMenu}
-                      className="py-2.5 px-3 rounded-xl bg-[#162744] hover:bg-[#1f355c] border border-[#faf6d8]/15 text-xs font-bold text-[#e5eef9] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="py-2.5 px-3 rounded-[2px] bg-[#1c1511] hover:bg-[#281e18] border border-[#fff4e4]/18 text-xs font-bold uppercase tracking-wider text-[#fbf2e1]/85 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       New Mode

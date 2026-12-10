@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Synced Backbench Classroom player profile, desk customization, rules preferences, and win record for an authenticated Google user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "description": "Display name shown on the student card and match HUD.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "avatarId": {
+          "type": "string",
+          "description": "Selected classmate portrait identifier.",
+          "enum": ["arjun", "pinky", "kabir", "tanya", "raju", "vikram"]
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total matches won by the player."
+        },
+        "matchesPlayed": {
+          "type": "integer",
+          "description": "Total matches completed by the player."
+        },
+        "theme": {
+          "type": "string",
+          "description": "Preferred classroom desk theme.",
+          "enum": ["school_desk", "notebook_page", "blackboard", "back_bench", "sand"]
+        },
+        "soundMuted": {
+          "type": "boolean",
+          "description": "Whether classroom sound effects are muted."
+        },
+        "reducedMotion": {
+          "type": "boolean",
+          "description": "Whether reduced motion accessibility mode is enabled."
+        },
+        "highContrast": {
+          "type": "boolean",
+          "description": "Whether high-contrast outlines are enabled."
+        },
+        "rulesConfig": {
+          "$ref": "#/entities/RulesConfig",
+          "description": "Saved custom classroom game rules."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile document was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "playerName",
+        "avatarId",
+        "wins",
+        "matchesPlayed",
+        "theme",
+        "soundMuted",
+        "reducedMotion",
+        "highContrast",
+        "rulesConfig",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RulesConfig": {
+      "title": "RulesConfig",
+      "description": "Match rules configuration embedded inside a user profile.",
+      "type": "object",
+      "properties": {
+        "adjacency": {
+          "type": "string",
+          "enum": ["lines", "orthogonal", "all"]
+        },
+        "maxPiecesPerPlayer": {
+          "type": "integer"
+        },
+        "maxTurns": {
+          "type": "integer"
+        },
+        "vanishingMarks": {
+          "type": "boolean"
+        },
+        "shiftingBoard": {
+          "type": "boolean"
+        },
+        "shiftInterval": {
+          "type": "integer"
+        },
+        "noWinOnPlacement": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "adjacency",
+        "maxPiecesPerPlayer",
+        "maxTurns",
+        "vanishingMarks",
+        "shiftingBoard",
+        "shiftInterval",
+        "noWinOnPlacement"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private owner-scoped student profile synced when signed in with Google."
+    }
+  }
+}

@@ -2,12 +2,16 @@ import { motion } from 'motion/react';
 import { DESK_OBJECTS } from '../../shared';
 import type { DeskObjectId } from '../../shared';
 import { ObjectTurntableCanvas } from '../three/ObjectTurntableCanvas';
+import type { StudentAvatarId } from '../utils/storage';
+import { StudentAvatar } from './StudentAvatar';
 
 interface VersusScreenProps {
   p1Name: string;
   p2Name: string;
   p1Object: DeskObjectId;
   p2Object: DeskObjectId;
+  p1AvatarId?: StudentAvatarId;
+  p2AvatarId?: StudentAvatarId;
   reducedMotion: boolean;
 }
 
@@ -16,6 +20,8 @@ export function VersusScreen({
   p2Name,
   p1Object,
   p2Object,
+  p1AvatarId = 'arjun',
+  p2AvatarId = 'pinky',
   reducedMotion,
 }: VersusScreenProps) {
   const p1Meta = DESK_OBJECTS.find((o) => o.id === p1Object) ?? DESK_OBJECTS[0];
@@ -25,92 +31,104 @@ export function VersusScreen({
     <motion.div
       initial={reducedMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={reducedMotion ? undefined : { opacity: 0, scale: 1.04 }}
-      transition={{ duration: 0.25 }}
-      className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#0a1528]/35 px-4 py-6 overflow-hidden"
+      exit={reducedMotion ? undefined : { opacity: 0, scale: 1.03 }}
+      transition={{ duration: 0.22 }}
+      className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#0e0b09]/76 px-4 py-6 overflow-hidden"
       data-testid="versus-screen"
     >
       <motion.p
-        initial={reducedMotion ? false : { opacity: 0, y: -12 }}
+        initial={reducedMotion ? false : { opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
-        className="text-xs font-semibold uppercase tracking-[0.28em] text-[#e5eef9] menu-item-shadow mb-6"
+        transition={{ duration: 0.28 }}
+        className="text-xs font-bold uppercase tracking-[0.26em] text-[#ff5a0a] menu-item-shadow mb-5"
       >
-        Match Starting
+        Bench Face-Off
       </motion.p>
 
       <div className="w-full max-w-3xl grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-4">
-        {/* P1 Card slides in from left */}
+        {/* P1 Card */}
         <motion.div
-          initial={reducedMotion ? false : { opacity: 0, x: -70, rotate: -2 }}
-          animate={{ opacity: 1, x: 0, rotate: 0 }}
-          transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-          className="rounded-2xl border border-[#fde68a]/45 bg-[#0d192e]/72 p-4 flex flex-col items-center shadow-2xl"
+          initial={reducedMotion ? false : { opacity: 0, x: -56 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 26 }}
+          className="bb-panel border-t-2 border-t-[#fbf2e1] p-4 flex flex-col items-center shadow-2xl"
         >
-          <span className="text-xs font-bold uppercase tracking-wider text-[#fde68a]">
-            Player 1
-          </span>
-          <h2 className="font-display-marker text-xl text-[#faf6d8] title-text-shadow mt-0.5">
-            {p1Name}
-          </h2>
-          <div className="w-40 h-36 my-2">
+          <div className="w-full flex items-center gap-2.5 pb-2 border-b border-[#fff4e4]/12">
+            <StudentAvatar
+              avatarId={p1AvatarId}
+              className="w-9 h-9 rounded-[2px] border border-[#fff4e4]/20"
+            />
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#ff5a0a]">
+                Player 1
+              </div>
+              <h2 className="font-display-condensed font-extrabold text-xl uppercase leading-none text-[#fbf2e1] truncate">
+                {p1Name}
+              </h2>
+            </div>
+          </div>
+
+          <div className="w-44 h-36 my-2 rounded-[2px] overflow-hidden border border-[#fff4e4]/12">
             <ObjectTurntableCanvas
               objectId={p1Object}
               owner="P1"
               reducedMotion={reducedMotion}
             />
           </div>
-          <span className="text-sm font-semibold text-[#e5eef9]">
+
+          <span className="text-xs font-bold uppercase tracking-wider text-[#fbf2e1]/85">
             {p1Meta.name}
           </span>
         </motion.div>
 
-        {/* Central VS Clash Emblem */}
+        {/* Central VS Emblem */}
         <div className="relative flex items-center justify-center py-2">
-          {!reducedMotion && (
-            <motion.span
-              initial={{ scale: 0.4, opacity: 0.9 }}
-              animate={{ scale: 2.2, opacity: 0 }}
-              transition={{ duration: 0.75, delay: 0.16, ease: 'easeOut' }}
-              className="absolute w-14 h-14 rounded-full border-2 border-[#faf6d8]/75 pointer-events-none"
-            />
-          )}
           <motion.span
-            initial={reducedMotion ? false : { scale: 2.3, opacity: 0 }}
+            initial={reducedMotion ? false : { scale: 2.1, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{
               type: 'spring',
               stiffness: 360,
               damping: 20,
-              delay: reducedMotion ? 0 : 0.12,
+              delay: reducedMotion ? 0 : 0.1,
             }}
-            className="font-display-marker text-5xl sm:text-6xl italic tracking-tighter text-[#faf6d8] title-text-shadow px-3"
+            className="font-display-condensed font-extrabold text-5xl sm:text-6xl italic tracking-tighter text-[#ff5a0a] title-text-shadow px-3"
           >
             VS
           </motion.span>
         </div>
 
-        {/* P2 Card slides in from right */}
+        {/* P2 Card */}
         <motion.div
-          initial={reducedMotion ? false : { opacity: 0, x: 70, rotate: 2 }}
-          animate={{ opacity: 1, x: 0, rotate: 0 }}
-          transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-          className="rounded-2xl border border-sky-300/45 bg-[#0d192e]/72 p-4 flex flex-col items-center shadow-2xl"
+          initial={reducedMotion ? false : { opacity: 0, x: 56 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 26 }}
+          className="bb-panel border-t-2 border-t-[#ff5a0a] p-4 flex flex-col items-center shadow-2xl"
         >
-          <span className="text-xs font-bold uppercase tracking-wider text-sky-300">
-            Player 2
-          </span>
-          <h2 className="font-display-marker text-xl text-[#faf6d8] title-text-shadow mt-0.5">
-            {p2Name}
-          </h2>
-          <div className="w-40 h-36 my-2">
+          <div className="w-full flex items-center gap-2.5 pb-2 border-b border-[#fff4e4]/12">
+            <StudentAvatar
+              avatarId={p2AvatarId}
+              className="w-9 h-9 rounded-[2px] border border-[#fff4e4]/20"
+            />
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                Player 2
+              </div>
+              <h2 className="font-display-condensed font-extrabold text-xl uppercase leading-none text-[#fbf2e1] truncate">
+                {p2Name}
+              </h2>
+            </div>
+          </div>
+
+          <div className="w-44 h-36 my-2 rounded-[2px] overflow-hidden border border-[#fff4e4]/12">
             <ObjectTurntableCanvas
               objectId={p2Object}
               owner="P2"
               reducedMotion={reducedMotion}
             />
           </div>
-          <span className="text-sm font-semibold text-[#e5eef9]">
+
+          <span className="text-xs font-bold uppercase tracking-wider text-[#fbf2e1]/85">
             {p2Meta.name}
           </span>
         </motion.div>

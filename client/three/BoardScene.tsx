@@ -15,7 +15,11 @@ import type {
   PlayerId,
 } from '../../shared';
 import { createDeskObjectGroup } from './deskObjects';
-import { generateBoardThemeAssets } from './textures';
+import {
+  DESK_WORLD_DEPTH,
+  DESK_WORLD_WIDTH,
+  generateBoardThemeAssets,
+} from './textures';
 import type { BoardThemeAssets } from './textures';
 import {
   createContactShadowTexture,
@@ -50,36 +54,6 @@ function cellToWorld(cell: CellIndex): { x: number; z: number } {
     x: (col - 1) * CELL_SPACING,
     z: (row - 1) * CELL_SPACING,
   };
-}
-
-function createSkyHorizonTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#446592');
-  grad.addColorStop(0.45, '#6485b0');
-  grad.addColorStop(0.74, '#88a4c4');
-  grad.addColorStop(1.0, '#88a4c4');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Soft wispy atmospheric cloud bands
-  ctx.fillStyle = 'rgba(225, 236, 250, 0.14)';
-  for (let i = 0; i < 18; i++) {
-    const cx = ((i * 97) % 512);
-    const cy = 175 + ((i * 37) % 180);
-    const rx = 80 + (i % 4) * 35;
-    const ry = 14 + (i % 3) * 8;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 interface ShowcaseActor {
@@ -252,64 +226,150 @@ export function BoardScene({
     const scene = new THREE.Scene();
     const initIsShowcase = latestPropsRef.current.mode === 'showcase';
     scene.background = null;
-    scene.fog = null;
+    scene.fog = new THREE.FogExp2(0x110d0a, 0.042);
     renderer.setClearColor(0x000000, 0);
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    if (!isSoftwareGl) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    }
 
-    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 70);
+    const camera = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 70);
     const currentCamPos = new THREE.Vector3(
-      initIsShowcase ? -1.75 : 0,
-      initIsShowcase ? 2.65 : 6.8,
-      initIsShowcase ? 6.35 : 4.6,
+      initIsShowcase ? -1.6 : 0,
+      initIsShowcase ? 2.48 : 6.4,
+      initIsShowcase ? 5.45 : 4.4,
     );
     const currentLookAt = new THREE.Vector3(
-      initIsShowcase ? -1.18 : 0,
-      initIsShowcase ? 0.18 : 0,
-      initIsShowcase ? 0.04 : 0.15,
+      initIsShowcase ? -1.1 : 0,
+      initIsShowcase ? 0.12 : 0,
+      initIsShowcase ? -0.18 : 0.12,
     );
     camera.position.copy(currentCamPos);
     camera.lookAt(currentLookAt);
 
-    // 3-point warm/cool tabletop lighting + golden showcase rim backlight
-    const keyLight = new THREE.DirectionalLight(0xfff0d6, 2.35);
-    keyLight.position.set(3.8, 6.8, 3.2);
+    // Warm classroom window key light + soft room fill + amber rim highlight
+    const keyLight = new THREE.DirectionalLight(0xffe7c2, 2.55);
+    keyLight.position.set(4.8, 7.6, 3.6);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.left = -4.5;
-    keyLight.shadow.camera.right = 4.5;
-    keyLight.shadow.camera.top = 4.5;
-    keyLight.shadow.camera.bottom = -4.5;
+    keyLight.shadow.camera.left = -6.5;
+    keyLight.shadow.camera.right = 6.5;
+    keyLight.shadow.camera.top = 5.5;
+    keyLight.shadow.camera.bottom = -5.5;
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 16;
+    keyLight.shadow.camera.far = 20;
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x261d17, 0.92);
+    const hemi = new THREE.HemisphereLight(0xfde6c4, 0x1c140e, 0.85);
     scene.add(hemi);
 
-    const rimLight = new THREE.DirectionalLight(0xfde68a, 0.95);
-    rimLight.position.set(-4.4, 3.2, -3.8);
+    const rimLight = new THREE.DirectionalLight(0xffb870, 1.05);
+    rimLight.position.set(-5.2, 3.8, -4.4);
     scene.add(rimLight);
 
-    // Studio tabletop apron extending beneath so board feels grounded during matches
-    const underDeskGeo = new THREE.PlaneGeometry(36, 36);
-    underDeskGeo.rotateX(-Math.PI / 2);
-    const underDeskMat = new THREE.MeshStandardMaterial({
-      color: 0x0b0b0d,
-      roughness: 0.92,
+    // Grounded classroom backdrop architecture (floor, steel legs, background bench & desk)
+    const classroomGroup = new THREE.Group();
+    scene.add(classroomGroup);
+
+    const floorGeo = new THREE.PlaneGeometry(42, 42);
+    floorGeo.rotateX(-Math.PI / 2);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x191512,
+      roughness: 0.94,
       metalness: 0.04,
     });
-    const underDesk = new THREE.Mesh(underDeskGeo, underDeskMat);
-    underDesk.position.y = -0.265;
-    underDesk.receiveShadow = true;
-    underDesk.visible = false;
-    scene.add(underDesk);
+    const classroomFloor = new THREE.Mesh(floorGeo, floorMat);
+    classroomFloor.position.y = -3.0;
+    classroomFloor.receiveShadow = true;
+    classroomGroup.add(classroomFloor);
 
-    // Desk slab + wooden bezel frame
+    // Dark-green tubular steel classroom desk frame & legs (classic Indian school bench)
+    const steelGreenMat = new THREE.MeshStandardMaterial({
+      color: 0x1d3d30,
+      roughness: 0.48,
+      metalness: 0.42,
+    });
+    const darkWoodMat = new THREE.MeshStandardMaterial({
+      color: 0x4d301a,
+      roughness: 0.72,
+      metalness: 0.04,
+    });
+
+    const legGeo = new THREE.BoxGeometry(0.16, 2.76, 0.16);
+    const legPositions: Array<[number, number]> = [
+      [-6.1, -2.9],
+      [6.1, -2.9],
+      [-6.1, 2.9],
+      [6.1, 2.9],
+    ];
+    for (const [lx, lz] of legPositions) {
+      const leg = new THREE.Mesh(legGeo, steelGreenMat);
+      leg.position.set(lx, -1.62, lz);
+      classroomGroup.add(leg);
+    }
+
+    // Wooden under-desk book shelf visible beneath the main bench
+    const underShelf = new THREE.Mesh(
+      new THREE.BoxGeometry(12.2, 0.12, 4.6),
+      darkWoodMat,
+    );
+    underShelf.position.set(0, -1.35, -0.3);
+    classroomGroup.add(underShelf);
+
+    // Second school desk + wooden bench row behind the main desk for classroom depth
+    const backBenchGroup = new THREE.Group();
+    backBenchGroup.position.set(0.4, 0.25, -6.2);
+    const backDeskPlankFront = new THREE.Mesh(
+      new THREE.BoxGeometry(14.0, 0.18, 1.4),
+      darkWoodMat,
+    );
+    backDeskPlankFront.position.set(0, 0.35, 0.72);
+    const backDeskPlankRear = new THREE.Mesh(
+      new THREE.BoxGeometry(14.0, 0.18, 1.4),
+      darkWoodMat,
+    );
+    backDeskPlankRear.position.set(0, 0.35, -0.74);
+    const backSeat = new THREE.Mesh(
+      new THREE.BoxGeometry(14.0, 0.14, 1.3),
+      darkWoodMat,
+    );
+    backSeat.position.set(0, -0.85, 1.95);
+    const backSupportL = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 2.8, 0.18),
+      steelGreenMat,
+    );
+    backSupportL.position.set(-4.2, -0.95, 0.85);
+    const backSupportM = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 2.8, 0.18),
+      steelGreenMat,
+    );
+    backSupportM.position.set(0, -0.95, 0.85);
+    const backSupportR = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 2.8, 0.18),
+      steelGreenMat,
+    );
+    backSupportR.position.set(4.2, -0.95, 0.85);
+    const backApron = new THREE.Mesh(
+      new THREE.BoxGeometry(13.6, 0.28, 0.12),
+      steelGreenMat,
+    );
+    backApron.position.set(0, 0.12, 1.25);
+    backBenchGroup.add(
+      backDeskPlankFront,
+      backDeskPlankRear,
+      backSeat,
+      backSupportL,
+      backSupportM,
+      backSupportR,
+      backApron,
+    );
+    classroomGroup.add(backBenchGroup);
+
+    // Wide continuous classroom school desk (14.0 x 7.0) with no square board rim
     const boardGroup = new THREE.Group();
     scene.add(boardGroup);
 
@@ -322,7 +382,11 @@ export function BoardScene({
       maxAnisotropy,
     );
 
-    const topGeo = new THREE.BoxGeometry(4.56, 0.2, 4.56);
+    const topGeo = new THREE.BoxGeometry(
+      DESK_WORLD_WIDTH,
+      0.24,
+      DESK_WORLD_DEPTH,
+    );
     const topMat = new THREE.MeshStandardMaterial({
       map: currentThemeAssets.map,
       bumpMap: currentThemeAssets.bumpMap,
@@ -332,54 +396,118 @@ export function BoardScene({
       color: 0xffffff,
     });
     const tableSlab = new THREE.Mesh(topGeo, topMat);
-    tableSlab.position.y = -0.1;
+    tableSlab.position.y = -0.12;
     tableSlab.receiveShadow = true;
     boardGroup.add(tableSlab);
 
-    const rimGeo = new THREE.BoxGeometry(4.92, 0.24, 4.92);
+    const rimGeo = new THREE.BoxGeometry(
+      DESK_WORLD_WIDTH + 0.08,
+      0.26,
+      DESK_WORLD_DEPTH + 0.08,
+    );
     const rimMat = new THREE.MeshStandardMaterial({
       color: currentThemeAssets.rimColor,
-      roughness: 0.7,
-      metalness: 0.08,
+      roughness: 0.72,
+      metalness: 0.06,
     });
     const tableRim = new THREE.Mesh(rimGeo, rimMat);
-    tableRim.position.y = -0.14;
+    tableRim.position.y = -0.15;
     tableRim.receiveShadow = true;
     boardGroup.add(tableRim);
 
-    // Decorative wooden pencil resting outside playfield for scale & craft
+    // Classroom desk props placed strictly OUTSIDE [-2.25, +2.25] central play zone
     const pencilGroup = new THREE.Group();
     const pencilBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6),
-      new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.55 }),
+      new THREE.CylinderGeometry(0.056, 0.056, 2.25, 6),
+      new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5 }),
     );
     pencilBody.rotation.z = Math.PI / 2;
+    const pencilStripe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.058, 0.058, 2.24, 6),
+      new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55 }),
+    );
+    pencilStripe.rotation.z = Math.PI / 2;
+    pencilStripe.scale.set(1, 0.99, 0.55);
     const pencilTip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.06, 0.24, 6),
+      new THREE.ConeGeometry(0.056, 0.25, 6),
       new THREE.MeshStandardMaterial({ color: 0xe7c697, roughness: 0.8 }),
     );
     pencilTip.rotation.z = -Math.PI / 2;
-    pencilTip.position.x = 1.22;
+    pencilTip.position.x = 1.24;
+    const pencilLead = new THREE.Mesh(
+      new THREE.ConeGeometry(0.02, 0.09, 6),
+      new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.4 }),
+    );
+    pencilLead.rotation.z = -Math.PI / 2;
+    pencilLead.position.x = 1.35;
     const pencilEraser = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.062, 0.062, 0.16, 12),
-      new THREE.MeshStandardMaterial({ color: 0xe05a67, roughness: 0.88 }),
+      new THREE.CylinderGeometry(0.058, 0.058, 0.16, 12),
+      new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 }),
     );
     pencilEraser.rotation.z = Math.PI / 2;
-    pencilEraser.position.x = -1.16;
-    pencilGroup.add(pencilBody, pencilTip, pencilEraser);
-    pencilGroup.position.set(2.85, 0.06, -0.08);
-    pencilGroup.rotation.y = Math.PI / 2 - 0.1;
-    pencilGroup.traverse((m) => {
+    pencilEraser.position.x = -1.18;
+    pencilGroup.add(
+      pencilBody,
+      pencilStripe,
+      pencilTip,
+      pencilLead,
+      pencilEraser,
+    );
+    pencilGroup.position.set(-3.75, 0.058, -1.25);
+    pencilGroup.rotation.y = -0.18;
+
+    // Second resting prop: classic ballpoint pen on the RIGHT flank of the desk
+    const deskPen = new THREE.Group();
+    const deskPenBarrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.056, 2.1, 10),
+      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.32, metalness: 0.12 }),
+    );
+    deskPenBarrel.rotation.z = Math.PI / 2;
+    const deskPenCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.062, 0.06, 0.72, 10),
+      new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.35 }),
+    );
+    deskPenCap.rotation.z = Math.PI / 2;
+    deskPenCap.position.x = -0.82;
+    const deskPenTip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.048, 0.24, 10),
+      new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.75, roughness: 0.25 }),
+    );
+    deskPenTip.rotation.z = -Math.PI / 2;
+    deskPenTip.position.x = 1.15;
+    deskPen.add(deskPenBarrel, deskPenCap, deskPenTip);
+    deskPen.position.set(3.45, 0.058, 0.55);
+    deskPen.rotation.y = Math.PI / 2 + 0.34;
+
+    // Third resting prop: closed classroom register/notebook on the far LEFT of the desk
+    const deskNotebook = new THREE.Group();
+    const nbCover = new THREE.Mesh(
+      new THREE.BoxGeometry(2.15, 0.14, 2.85),
+      new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.78 }),
+    );
+    const nbPages = new THREE.Mesh(
+      new THREE.BoxGeometry(2.08, 0.11, 2.78),
+      new THREE.MeshStandardMaterial({ color: 0xf5efe2, roughness: 0.9 }),
+    );
+    nbPages.position.x = 0.03;
+    deskNotebook.add(nbCover, nbPages);
+    deskNotebook.position.set(-5.25, 0.07, 1.35);
+    deskNotebook.rotation.y = 0.22;
+
+    const propsGroup = new THREE.Group();
+    propsGroup.add(pencilGroup, deskPen, deskNotebook);
+    propsGroup.traverse((m) => {
       if (m instanceof THREE.Mesh) {
         m.castShadow = !isSoftwareGl;
         m.receiveShadow = true;
       }
     });
-    boardGroup.add(pencilGroup);
+    boardGroup.add(propsGroup);
 
-    // Subtle glowing target ring attached to boardGroup for showcase demo slide previews
-    const showcaseRingGeo = new THREE.RingGeometry(0.45, 0.51, 36);
+    // Subtle glowing square target frame attached to boardGroup for showcase demo slide previews
+    const showcaseRingGeo = new THREE.RingGeometry(0.45, 0.51, 4);
     showcaseRingGeo.rotateX(-Math.PI / 2);
+    showcaseRingGeo.rotateY(Math.PI / 4);
     const showcaseRingMat = new THREE.MeshBasicMaterial({
       color: 0xfde68a,
       transparent: true,
@@ -395,11 +523,11 @@ export function BoardScene({
     boardGroup.add(showcaseTargetRing);
 
     // Zero-GC Pooled Particle Ring Buffer (InstancedMesh)
-    const particleGeo = new THREE.OctahedronGeometry(0.06, 0);
+    const particleGeo = new THREE.OctahedronGeometry(0.04, 0);
     const particleMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.72,
       depthWrite: false,
     });
     const particleMesh = new THREE.InstancedMesh(
@@ -488,20 +616,20 @@ export function BoardScene({
       }
     }
 
-    // Seed initial ambient sky motes when starting in showcase
+    // Seed subtle warm classroom dust motes
     if (initIsShowcase && !latestPropsRef.current.reducedMotion) {
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < 14; i++) {
         spawnParticle(
-          (Math.random() - 0.5) * 8,
-          0.3 + Math.random() * 2.8,
-          (Math.random() - 0.5) * 5 - 1,
-          0.12 + Math.random() * 0.2,
-          0.08 + Math.random() * 0.14,
-          (Math.random() - 0.5) * 0.08,
-          2.2 + Math.random() * 2.5,
-          0.45 + Math.random() * 0.55,
-          0.02,
-          i % 3 === 0 ? 0xfdba74 : 0xfef3c7,
+          (Math.random() - 0.5) * 7,
+          0.4 + Math.random() * 2.2,
+          (Math.random() - 0.5) * 4.5 - 1,
+          0.08 + Math.random() * 0.12,
+          0.05 + Math.random() * 0.08,
+          (Math.random() - 0.5) * 0.06,
+          2.6 + Math.random() * 2.4,
+          0.22 + Math.random() * 0.24,
+          0.01,
+          i % 3 === 0 ? 0xffb870 : 0xfde68a,
         );
       }
     }
@@ -523,18 +651,20 @@ export function BoardScene({
       visible: false,
     });
 
-    const ringGeo = new THREE.RingGeometry(0.45, 0.495, 36);
+    const ringGeo = new THREE.RingGeometry(0.45, 0.51, 4);
     ringGeo.rotateX(-Math.PI / 2);
+    ringGeo.rotateY(Math.PI / 4);
 
-    const padGeo = new THREE.CircleGeometry(0.47, 36);
+    const padGeo = new THREE.PlaneGeometry(0.64, 0.64);
     padGeo.rotateX(-Math.PI / 2);
 
-    const kbGeo = new THREE.RingGeometry(0.56, 0.63, 4);
+    const kbGeo = new THREE.RingGeometry(0.62, 0.69, 4);
     kbGeo.rotateX(-Math.PI / 2);
     kbGeo.rotateY(Math.PI / 4);
 
-    const warnGeo = new THREE.RingGeometry(0.46, 0.54, 24);
+    const warnGeo = new THREE.RingGeometry(0.53, 0.6, 4);
     warnGeo.rotateX(-Math.PI / 2);
+    warnGeo.rotateY(Math.PI / 4);
 
     for (let i = 0; i < 9; i++) {
       const { x, z } = cellToWorld(i as CellIndex);
@@ -1029,9 +1159,24 @@ export function BoardScene({
       }
     };
 
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      frameId = 0;
+    };
+    const handleContextRestored = () => {
+      wakeRenderRef.current?.();
+    };
+
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+    renderer.domElement.addEventListener(
+      'webglcontextrestored',
+      handleContextRestored,
+    );
 
     let aspect = initW / initH;
     const ro = new ResizeObserver((entries) => {
@@ -1109,13 +1254,12 @@ export function BoardScene({
       const distScale =
         aspect < 1 ? Math.min(1.92, Math.max(1.2, 0.88 / aspect)) : 1.0;
 
-      // Always keep transparent WebGL over the shared horizon backdrop
+      // Keep WebGL canvas transparent over warm classroom backdrop
       scene.background = null;
-      scene.fog = null;
       renderer.setClearColor(0x000000, 0);
-      underDesk.visible = false;
-      boardGroup.visible = !isBackdropOnly;
-      pencilGroup.visible = !isBackdropOnly;
+      classroomGroup.visible = true;
+      boardGroup.visible = true;
+      propsGroup.visible = true;
 
       // Smooth pointer parallax for showcase framing
       const parallaxDamp = props.reducedMotion ? 1 : 1 - Math.exp(-4.5 * dt);
@@ -1127,57 +1271,45 @@ export function BoardScene({
         pointerParallaxY += (0 - pointerParallaxY) * parallaxDamp;
       }
 
-      // Cinematic showcase turntable rotation, float, and heroic orbit camera
-      if (isShowcase) {
-        if (!props.reducedMotion) {
-          boardGroup.rotation.y = -0.52 + elapsed * 0.24;
-          boardGroup.rotation.x = 0.13 + Math.sin(elapsed * 0.48) * 0.065;
-          boardGroup.rotation.z = -0.055 + Math.cos(elapsed * 0.38) * 0.045;
-          boardGroup.position.set(0, 0.2 + Math.sin(elapsed * 0.9) * 0.075, 0);
-        } else {
-          boardGroup.rotation.set(0.12, -0.48, -0.04);
-          boardGroup.position.set(0, 0.2, 0);
-        }
+      // Grounded classroom desk (no floating plank in air)
+      boardGroup.rotation.set(0, 0, 0);
+      if (!isShowcase && !isBackdropOnly && boardJoltTimer > 0 && !props.reducedMotion) {
+        boardJoltTimer = Math.max(0, boardJoltTimer - dt);
+        const s = Math.sin((boardJoltTimer / 0.28) * Math.PI);
+        boardGroup.position.set(boardJoltX * s, 0, boardJoltZ * s);
       } else {
-        boardGroup.rotation.set(0, 0, 0);
-        if (boardJoltTimer > 0 && !props.reducedMotion) {
-          boardJoltTimer = Math.max(0, boardJoltTimer - dt);
-          const s = Math.sin((boardJoltTimer / 0.28) * Math.PI);
-          boardGroup.position.set(boardJoltX * s, 0, boardJoltZ * s);
-        } else {
-          boardGroup.position.set(0, 0, 0);
-        }
+        boardGroup.position.set(0, 0, 0);
       }
 
       // Target camera pose
       let targetCamX = 0;
-      let targetCamY = 6.5 * distScale;
-      let targetCamZ = 4.6 * distScale;
+      let targetCamY = 6.2 * distScale;
+      let targetCamZ = 4.35 * distScale;
       let lookX = 0;
       let lookY = 0;
       let lookZ = 0.12;
 
-      if (isShowcase) {
+      if (isShowcase || isBackdropOnly) {
         if (aspect < 1) {
-          // Mobile portrait: pull back and shift lookY upward so the rotating board sits cleanly in the lower half below the menu
-          const sweep = props.reducedMotion ? 0 : Math.sin(elapsed * 0.32) * 0.45;
-          targetCamX = -0.1 + sweep;
-          targetCamY = (3.65 + (props.reducedMotion ? 0 : Math.sin(elapsed * 0.42) * 0.35)) * distScale;
-          targetCamZ = (7.15 + (props.reducedMotion ? 0 : Math.cos(elapsed * 0.28) * 0.35)) * distScale;
-          lookX = 0;
-          lookY = 1.9;
-          lookZ = 0.05;
+          // Mobile portrait: low cinematic diagonal view looking across the carved school desk & background bench
+          const sweep = props.reducedMotion ? 0 : Math.sin(elapsed * 0.26) * 0.38;
+          targetCamX = -0.35 + sweep;
+          targetCamY = (2.35 + (props.reducedMotion ? 0 : Math.sin(elapsed * 0.34) * 0.18)) * Math.min(1.45, distScale);
+          targetCamZ = (4.85 + (props.reducedMotion ? 0 : Math.cos(elapsed * 0.24) * 0.24)) * Math.min(1.45, distScale);
+          lookX = 0.08;
+          lookY = 0.32;
+          lookZ = -0.55;
         } else {
-          // Desktop/Landscape: sweeping cinematic three-quarter camera placing the rotating board cleanly on the right flank
-          const orbitSwing = props.reducedMotion ? 0 : Math.sin(elapsed * 0.28) * 0.65;
-          const craneElevation = props.reducedMotion ? 0 : Math.sin(elapsed * 0.36) * 0.55;
-          const dollyWave = props.reducedMotion ? 0 : Math.cos(elapsed * 0.24) * 0.48;
-          targetCamX = -1.75 + orbitSwing + pointerParallaxX * 0.42;
-          targetCamY = 2.65 + craneElevation - pointerParallaxY * 0.26;
-          targetCamZ = 6.35 + dollyWave;
-          lookX = -1.18 + pointerParallaxX * 0.12;
-          lookY = 0.18;
-          lookZ = 0.04;
+          // Desktop/Landscape: sweeping cinematic camera placing the live grid on the right half clear of left menu stack
+          const orbitSwing = props.reducedMotion ? 0 : Math.sin(elapsed * 0.24) * 0.55;
+          const craneElevation = props.reducedMotion ? 0 : Math.sin(elapsed * 0.32) * 0.28;
+          const dollyWave = props.reducedMotion ? 0 : Math.cos(elapsed * 0.22) * 0.32;
+          targetCamX = -1.6 + orbitSwing + pointerParallaxX * 0.36;
+          targetCamY = 2.48 + craneElevation - pointerParallaxY * 0.2;
+          targetCamZ = 5.45 + dollyWave;
+          lookX = -1.1 + pointerParallaxX * 0.12;
+          lookY = 0.12;
+          lookZ = -0.18;
         }
       } else if (props.cameraView === 'top') {
         targetCamX = 0;
@@ -1347,22 +1479,22 @@ export function BoardScene({
         showcaseTargetRing.visible = false;
       }
 
-      // Emit ambient horizon motes across horizon backdrop states
+      // Emit subtle warm classroom dust motes
       if ((isShowcase || isBackdropOnly) && !props.reducedMotion) {
         ambientMoteTimer += dt;
-        if (ambientMoteTimer >= 0.18) {
+        if (ambientMoteTimer >= 0.36) {
           ambientMoteTimer = 0;
           spawnParticle(
             (Math.random() - 0.5) * 7.5,
-            0.05 + Math.random() * 1.4,
+            0.12 + Math.random() * 1.4,
             (Math.random() - 0.5) * 4.5 - 0.8,
-            0.16 + Math.random() * 0.18,
-            0.12 + Math.random() * 0.16,
-            (Math.random() - 0.5) * 0.08,
+            0.09 + Math.random() * 0.12,
+            0.06 + Math.random() * 0.09,
+            (Math.random() - 0.5) * 0.05,
             2.8 + Math.random() * 1.8,
-            0.42 + Math.random() * 0.48,
-            0.015,
-            Math.random() > 0.35 ? 0xfde68a : 0xfdba74,
+            0.22 + Math.random() * 0.22,
+            0.008,
+            Math.random() > 0.35 ? 0xfde68a : 0xffb870,
           );
         }
       }
@@ -1685,6 +1817,14 @@ export function BoardScene({
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener(
+        'webglcontextlost',
+        handleContextLost,
+      );
+      renderer.domElement.removeEventListener(
+        'webglcontextrestored',
+        handleContextRestored,
+      );
 
       clearShowcasePieces();
       for (const p of activePieces.values()) {
@@ -1713,8 +1853,8 @@ export function BoardScene({
       showcaseRingGeo.dispose();
       showcaseRingMat.dispose();
       disposeObject3D(boardGroup);
-      disposeObject3D(underDesk);
-      disposeObject3D(pencilGroup);
+      disposeObject3D(classroomGroup);
+      disposeObject3D(propsGroup);
       disposeObject3D(shiftArrow);
       disposeObject3D(winBar);
       hitPlanes.forEach((m) => disposeMaterial(m.material as THREE.Material));
@@ -1754,13 +1894,12 @@ export function BoardScene({
   ]);
 
   if (!webglSupported) {
-    // Friendly accessible 2D fallback if WebGL is unavailable (styled over the same horizon backdrop)
     return (
       <div
         className="relative w-full h-full flex flex-col items-center justify-center p-6 overflow-hidden"
         style={{
           background:
-            'linear-gradient(180deg, #171e2d 0%, #2d2635 58%, #3b2a22 100%)',
+            'linear-gradient(180deg, #1b130d 0%, #2a1a10 58%, #150e0a 100%)',
         }}
         data-testid="webgl-fallback"
       >
@@ -1769,20 +1908,20 @@ export function BoardScene({
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
-          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-100"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-55"
         />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              'linear-gradient(180deg, rgba(11, 20, 38, 0.42) 0%, rgba(11, 20, 38, 0.18) 50%, rgba(11, 20, 38, 0.45) 100%)',
+              'linear-gradient(180deg, rgba(14, 11, 9, 0.72) 0%, rgba(14, 11, 9, 0.45) 50%, rgba(14, 11, 9, 0.78) 100%)',
           }}
         />
-        <p className="relative z-10 text-sm text-[#faf6d8] menu-item-shadow mb-4">
-          3D graphics unavailable on this device — using tactile 2D desk board.
+        <p className="relative z-10 text-xs font-semibold uppercase tracking-[0.18em] text-[#fbf2e1] menu-item-shadow mb-4">
+          2D Classroom Desk Mode
         </p>
-        <div className="relative z-10 grid grid-cols-3 gap-2.5 w-72 h-72 p-3 rounded-xl bg-[#0d192e]/85 border-2 border-[#faf6d8]/30 shadow-2xl">
+        <div className="relative z-10 grid grid-cols-3 gap-2.5 w-72 h-72 p-4 rounded-[2px] bg-[#6e4524] border border-[#fbf2e1]/25 shadow-2xl">
           {Array.from({ length: 9 }).map((_, idx) => {
             const cell = idx as CellIndex;
             const piece = gameState?.board[cell] ?? null;
@@ -1797,22 +1936,22 @@ export function BoardScene({
                 disabled={!interactive}
                 onClick={() => onCellClick(cell)}
                 aria-label={`Cell ${cell + 1}${piece ? ` occupied by ${piece.owner}` : isBlocked ? ' blocked placement' : ' empty'}`}
-                className={`rounded-lg flex items-center justify-center font-bold text-lg transition-colors border-2 ${
+                className={`rounded-[2px] flex items-center justify-center font-bold text-lg transition-colors border-2 ${
                   isSelected
-                    ? 'border-[#faf6d8] bg-[#faf6d8]/25'
+                    ? 'border-[#ff5a0a] bg-[#ff5a0a]/25'
                     : isValid
-                      ? 'border-amber-300/75 bg-amber-300/15'
+                      ? 'border-[#fbf2e1] bg-[#fbf2e1]/15'
                       : isBlocked
-                        ? 'border-red-400/50 bg-red-500/10'
+                        ? 'border-red-400/60 bg-red-500/15'
                         : isKb
                           ? 'border-white bg-white/15'
-                          : 'border-white/20 bg-[#081020]/70'
+                          : 'border-[#271306]/70 bg-[#271306]/28'
                 }`}
               >
                 {piece ? (
                   <span
                     className={
-                      piece.owner === 'P1' ? 'text-amber-300' : 'text-sky-300'
+                      piece.owner === 'P1' ? 'text-[#fbf2e1]' : 'text-[#ff5a0a]'
                     }
                   >
                     {piece.owner}
@@ -1831,29 +1970,29 @@ export function BoardScene({
       className="relative w-full h-full overflow-hidden"
       style={{
         background:
-          'linear-gradient(180deg, #171e2d 0%, #2d2635 58%, #3b2a22 100%)',
+          'linear-gradient(180deg, #1b130d 0%, #241810 58%, #110d0a 100%)',
       }}
     >
-      {/* Shared Nostalgic Classroom Sunset Backdrop across the entire app */}
+      {/* Warm Nostalgic Classroom Backdrop behind the 3D school bench & desk */}
       <img
         src={HOME_BACKDROP_URL}
         alt=""
         aria-hidden="true"
         referrerPolicy="no-referrer"
-        className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-100"
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-55"
       />
 
-      {/* Atmospheric Readability Scrim between Backdrop and Foreground 3D + UI */}
+      {/* Warm Obsidian Readability Scrim between Backdrop and 3D Desk + UI */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 transition-all duration-500"
         style={{
           background:
             mode === 'showcase'
-              ? 'linear-gradient(90deg, rgba(12, 16, 26, 0.42) 0%, rgba(12, 16, 26, 0.16) 44%, rgba(12, 16, 26, 0) 76%)'
+              ? 'linear-gradient(180deg, rgba(14, 11, 9, 0.48) 0%, rgba(14, 11, 9, 0.14) 48%, rgba(14, 11, 9, 0.62) 100%)'
               : mode === 'backdrop'
-                ? 'linear-gradient(180deg, rgba(12, 16, 26, 0.44) 0%, rgba(12, 16, 26, 0.24) 50%, rgba(12, 16, 26, 0.48) 100%)'
-                : 'linear-gradient(180deg, rgba(12, 16, 26, 0.42) 0%, rgba(12, 16, 26, 0.12) 48%, rgba(12, 16, 26, 0.36) 100%)',
+                ? 'linear-gradient(180deg, rgba(14, 11, 9, 0.56) 0%, rgba(14, 11, 9, 0.34) 50%, rgba(14, 11, 9, 0.68) 100%)'
+                : 'linear-gradient(180deg, rgba(14, 11, 9, 0.34) 0%, rgba(14, 11, 9, 0.08) 48%, rgba(14, 11, 9, 0.34) 100%)',
         }}
       />
 

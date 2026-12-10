@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type { BoardThemeId } from '../../shared';
 
+export const DESK_WORLD_WIDTH = 14.0;
+export const DESK_WORLD_DEPTH = 7.0;
+
 export interface BoardThemeAssets {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
@@ -22,252 +25,511 @@ function seededRand(seed: number): () => number {
   };
 }
 
-function drawGridLines(
+interface NodeGraphStyle {
+  lineColor: string;
+  lineWidth: number;
+  highlightLineColor?: string;
+  highlightLineWidth?: number;
+  padFill: string;
+  padHatch: string;
+  padBorder: string;
+  padBorderWidth: number;
+  jitter: number;
+  alpha?: number;
+}
+
+const NODE_GRAPH_EDGES: Array<[number, number, number, number]> = [
+  // Outer boundary square
+  [0, 0, 2, 0],
+  [2, 0, 2, 2],
+  [2, 2, 0, 2],
+  [0, 2, 0, 0],
+  // Center crosshairs (+)
+  [0, 1, 2, 1],
+  [1, 0, 1, 2],
+  // Main diagonals (X)
+  [0, 0, 2, 2],
+  [2, 0, 0, 2],
+];
+
+function drawJitterSegment(
   ctx: CanvasRenderingContext2D,
-  size: number,
-  color: string,
-  width: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
   jitter: number,
   rand: () => number,
-  alpha = 0.85,
 ): void {
+  ctx.beginPath();
+  const steps = 16;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const jx = i > 0 && i < steps ? (rand() - 0.5) * jitter : 0;
+    const jy = i > 0 && i < steps ? (rand() - 0.5) * jitter : 0;
+    const x = x1 + (x2 - x1) * t + jx;
+    const y = y1 + (y2 - y1) * t + jy;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+function getPlayGridMetrics(width: number, height: number) {
+  // Isotropic mapping: DESK_WORLD_WIDTH = 14.0, DESK_WORLD_DEPTH = 7.0 -> 2048 x 1024 exact 1:1 pixels
+  const pxPerUnit = width / DESK_WORLD_WIDTH;
+  const offsetPx = 1.42 * pxPerUnit;
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  return {
+    pxPerUnit,
+    xs: [cx - offsetPx, cx, cx + offsetPx],
+    ys: [cy - offsetPx, cy, cy + offsetPx],
+    padSize: 0.6 * pxPerUnit,
+  };
+}
+
+function drawNodeGraphBoard(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  style: NodeGraphStyle,
+  rand: () => number,
+): void {
+  const { xs, ys, padSize } = getPlayGridMetrics(width, height);
+  const halfPad = padSize * 0.5;
+
   ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
   ctx.lineCap = 'round';
-  ctx.globalAlpha = alpha;
+  ctx.lineJoin = 'round';
+  ctx.globalAlpha = style.alpha ?? 0.92;
 
-  const pad = size * 0.08;
-  const third = size / 3;
-  const twoThirds = (size * 2) / 3;
-
-  const drawJitterLine = (x1: number, y1: number, x2: number, y2: number) => {
-    ctx.beginPath();
-    const steps = 18;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const x =
-        x1 + (x2 - x1) * t + (i > 0 && i < steps ? (rand() - 0.5) * jitter : 0);
-      const y =
-        y1 + (y2 - y1) * t + (i > 0 && i < steps ? (rand() - 0.5) * jitter : 0);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+  if (style.highlightLineColor && style.highlightLineWidth) {
+    ctx.strokeStyle = style.highlightLineColor;
+    ctx.lineWidth = style.highlightLineWidth;
+    for (const [c1, r1, c2, r2] of NODE_GRAPH_EDGES) {
+      drawJitterSegment(
+        ctx,
+        xs[c1] + 1.5,
+        ys[r1] + 1.5,
+        xs[c2] + 1.5,
+        ys[r2] + 1.5,
+        style.jitter * 0.8,
+        rand,
+      );
     }
+  }
+
+  ctx.strokeStyle = style.lineColor;
+  ctx.lineWidth = style.lineWidth;
+  for (const [c1, r1, c2, r2] of NODE_GRAPH_EDGES) {
+    drawJitterSegment(ctx, xs[c1], ys[r1], xs[c2], ys[r2], style.jitter, rand);
+  }
+
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3; col++) {
+      const left = xs[col] - halfPad;
+      const top = ys[row] - halfPad;
+
+      ctx.fillStyle = style.padFill;
+      ctx.fillRect(left, top, padSize, padSize);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left + 2, top + 2, padSize - 4, padSize - 4);
+      ctx.clip();
+      ctx.strokeStyle = style.padHatch;
+      ctx.lineWidth = Math.max(1.5, style.padBorderWidth * 0.45);
+      const step = 8.5;
+      for (let d = -padSize; d <= padSize * 1.6; d += step) {
+        ctx.beginPath();
+        ctx.moveTo(left + d, top + padSize);
+        ctx.lineTo(left + d + padSize * 0.85, top);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = style.padBorder;
+      ctx.lineWidth = style.padBorderWidth;
+      const bJitter = style.jitter * 0.45;
+      drawJitterSegment(ctx, left, top, left + padSize, top, bJitter, rand);
+      drawJitterSegment(
+        ctx,
+        left + padSize,
+        top,
+        left + padSize,
+        top + padSize,
+        bJitter,
+        rand,
+      );
+      drawJitterSegment(
+        ctx,
+        left + padSize,
+        top + padSize,
+        left,
+        top + padSize,
+        bJitter,
+        rand,
+      );
+      drawJitterSegment(ctx, left, top + padSize, left, top, bJitter, rand);
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawNodeGraphBump(
+  bCtx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  lineColor: string,
+  lineWidth: number,
+  padRecess: string,
+  padBorderColor: string,
+  jitter: number,
+  rand: () => number,
+): void {
+  const { xs, ys, padSize } = getPlayGridMetrics(width, height);
+  const halfPad = padSize * 0.5;
+
+  bCtx.save();
+  bCtx.lineCap = 'round';
+  bCtx.lineJoin = 'round';
+  bCtx.strokeStyle = lineColor;
+  bCtx.lineWidth = lineWidth;
+
+  for (const [c1, r1, c2, r2] of NODE_GRAPH_EDGES) {
+    drawJitterSegment(bCtx, xs[c1], ys[r1], xs[c2], ys[r2], jitter, rand);
+  }
+
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3; col++) {
+      const left = xs[col] - halfPad;
+      const top = ys[row] - halfPad;
+      bCtx.fillStyle = padRecess;
+      bCtx.fillRect(left, top, padSize, padSize);
+      bCtx.strokeStyle = padBorderColor;
+      bCtx.lineWidth = Math.max(3, lineWidth * 0.72);
+      bCtx.strokeRect(left, top, padSize, padSize);
+    }
+  }
+  bCtx.restore();
+}
+
+function paintWoodenClassroomDeskBase(
+  ctx: CanvasRenderingContext2D,
+  bCtx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  rand: () => number,
+  darkMode = false,
+): void {
+  const baseGrad = ctx.createLinearGradient(0, 0, width, height);
+  if (darkMode) {
+    baseGrad.addColorStop(0, '#4a3121');
+    baseGrad.addColorStop(0.5, '#3b2619');
+    baseGrad.addColorStop(1, '#2b1b11');
+  } else {
+    baseGrad.addColorStop(0, '#8b5c34');
+    baseGrad.addColorStop(0.45, '#784c29');
+    baseGrad.addColorStop(1, '#5e3a1e');
+  }
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Horizontal classroom bench plank seams
+  const planks = 4;
+  for (let p = 1; p < planks; p++) {
+    const py = (height / planks) * p;
+    ctx.fillStyle = 'rgba(20, 10, 4, 0.36)';
+    ctx.fillRect(0, py - 2, width, 4);
+    bCtx.fillStyle = '#303030';
+    bCtx.fillRect(0, py - 2, width, 4);
+  }
+
+  // Wood grain fibers running across the wide desk
+  for (let i = 0; i < 620; i++) {
+    const y = rand() * height;
+    const len = 240 + rand() * 820;
+    const x = rand() * (width - len * 0.3);
+    const dark = rand() > 0.45;
+    ctx.strokeStyle = dark
+      ? `rgba(34, 16, 6, ${0.08 + rand() * 0.14})`
+      : `rgba(206, 152, 96, ${0.06 + rand() * 0.1})`;
+    ctx.lineWidth = 1 + rand() * 2.4;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(
+      x + len * 0.33,
+      y + (rand() - 0.5) * 14,
+      x + len * 0.66,
+      y + (rand() - 0.5) * 14,
+      x + len,
+      y + (rand() - 0.5) * 6,
+    );
     ctx.stroke();
+
+    bCtx.strokeStyle = dark ? '#666666' : '#969696';
+    bCtx.lineWidth = 1.1;
+    bCtx.stroke();
+  }
+
+  // Subtle vignette wear along front & back desk edges
+  const edgeGrad = ctx.createLinearGradient(0, 0, 0, height);
+  edgeGrad.addColorStop(0, 'rgba(12, 7, 4, 0.36)');
+  edgeGrad.addColorStop(0.14, 'rgba(12, 7, 4, 0)');
+  edgeGrad.addColorStop(0.86, 'rgba(12, 7, 4, 0)');
+  edgeGrad.addColorStop(1, 'rgba(12, 7, 4, 0.42)');
+  ctx.fillStyle = edgeGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Carved school desk graffiti & compass scratches outside the central play grid
+  const drawCarvedText = (
+    text: string,
+    tx: number,
+    ty: number,
+    rot: number,
+    fontSize: number,
+  ) => {
+    ctx.save();
+    ctx.translate(tx, ty);
+    ctx.rotate(rot);
+    ctx.font = `700 ${fontSize}px Georgia, serif`;
+    ctx.fillStyle = darkMode
+      ? 'rgba(18, 10, 5, 0.68)'
+      : 'rgba(38, 19, 8, 0.52)';
+    ctx.fillText(text, 0, 0);
+    ctx.strokeStyle = darkMode
+      ? 'rgba(180, 140, 100, 0.16)'
+      : 'rgba(228, 188, 140, 0.25)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeText(text, 1.5, 1.5);
+    ctx.restore();
+
+    bCtx.save();
+    bCtx.translate(tx, ty);
+    bCtx.rotate(rot);
+    bCtx.font = `700 ${fontSize}px Georgia, serif`;
+    bCtx.fillStyle = '#383838';
+    bCtx.fillText(text, 0, 0);
+    bCtx.restore();
   };
 
-  drawJitterLine(third, pad, third, size - pad);
-  drawJitterLine(twoThirds, pad, twoThirds, size - pad);
-  drawJitterLine(pad, third, size - pad, third);
-  drawJitterLine(pad, twoThirds, size - pad, twoThirds);
-  ctx.restore();
+  drawCarvedText('EXAM KAB HAI?', width * 0.43, height * 0.13, -0.04, 30);
+  drawCarvedText('CHIN 100*', width * 0.28, height * 0.87, -0.05, 34);
+  drawCarvedText('BENCH #4', width * 0.72, height * 0.83, 0.08, 28);
+  drawCarvedText('A + M', width * 0.21, height * 0.24, -0.18, 26);
+
+  // Desk scratches & compass marks
+  for (let s = 0; s < 55; s++) {
+    const sx = rand() * width;
+    const sy = rand() * height;
+    const ang = rand() * Math.PI * 2;
+    const slen = 20 + rand() * 75;
+    ctx.strokeStyle = 'rgba(228, 192, 144, 0.16)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + Math.cos(ang) * slen, sy + Math.sin(ang) * slen);
+    ctx.stroke();
+
+    bCtx.strokeStyle = '#3d3d3d';
+    bCtx.lineWidth = 1.6;
+    bCtx.stroke();
+  }
+
+  // Ink drops off to the side
+  for (let k = 0; k < 2; k++) {
+    const ix = k === 0 ? width * 0.24 : width * 0.77;
+    const iy = k === 0 ? height * 0.68 : height * 0.22;
+    const r = 24 + rand() * 18;
+    const ink = ctx.createRadialGradient(ix, iy, 2, ix, iy, r);
+    ink.addColorStop(0, 'rgba(18, 30, 72, 0.5)');
+    ink.addColorStop(0.65, 'rgba(24, 40, 88, 0.22)');
+    ink.addColorStop(1, 'rgba(24, 40, 88, 0)');
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.arc(ix, iy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 export function generateBoardThemeAssets(
   theme: BoardThemeId,
   maxAnisotropy: number,
 ): BoardThemeAssets {
-  const size = 1024;
+  const width = 2048;
+  const height = 1024;
   const colorCanvas = document.createElement('canvas');
-  colorCanvas.width = size;
-  colorCanvas.height = size;
+  colorCanvas.width = width;
+  colorCanvas.height = height;
   const ctx = colorCanvas.getContext('2d')!;
 
   const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = size;
-  bumpCanvas.height = size;
+  bumpCanvas.width = width;
+  bumpCanvas.height = height;
   const bCtx = bumpCanvas.getContext('2d')!;
   bCtx.fillStyle = '#808080';
-  bCtx.fillRect(0, 0, size, size);
+  bCtx.fillRect(0, 0, width, height);
 
   const rand = seededRand(
     theme.split('').reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7),
   );
 
-  let roughness = 0.72;
+  let roughness = 0.68;
   let metalness = 0.04;
-  let bumpScale = 0.025;
-  let rimColor = 0x3b2818;
-  let accentLineColor = 0xf59e0b;
-  let backgroundColor = 0x0e0e0f;
-  let fogColor = 0x0e0e0f;
-  let winBarColor = 0xf59e0b;
+  let bumpScale = 0.028;
+  let rimColor = 0x3b2617;
+  let accentLineColor = 0xff5a0a;
+  const backgroundColor = 0x110d0a;
+  const fogColor = 0x110d0a;
+  let winBarColor = 0xff5a0a;
 
   if (theme === 'school_desk') {
-    // Rich warm oak wood planks
-    const baseGrad = ctx.createLinearGradient(0, 0, size, size);
-    baseGrad.addColorStop(0, '#8d613b');
-    baseGrad.addColorStop(0.5, '#7a512f');
-    baseGrad.addColorStop(1, '#6a4427');
-    ctx.fillStyle = baseGrad;
-    ctx.fillRect(0, 0, size, size);
+    paintWoodenClassroomDeskBase(ctx, bCtx, width, height, rand, false);
 
-    // Plank seams
-    for (let p = 1; p <= 3; p++) {
-      const py = (size / 4) * p;
-      ctx.fillStyle = 'rgba(30, 16, 8, 0.35)';
-      ctx.fillRect(0, py - 2, size, 4);
-      bCtx.fillStyle = '#303030';
-      bCtx.fillRect(0, py - 2, size, 4);
-    }
+    // Drawn/carved node-line grid straight onto the school desk surface!
+    drawNodeGraphBoard(
+      ctx,
+      width,
+      height,
+      {
+        lineColor: '#271306',
+        lineWidth: 7.5,
+        highlightLineColor: 'rgba(232, 192, 142, 0.34)',
+        highlightLineWidth: 3,
+        padFill: 'rgba(38, 19, 8, 0.32)',
+        padHatch: 'rgba(24, 11, 4, 0.56)',
+        padBorder: '#221005',
+        padBorderWidth: 4.8,
+        jitter: 1.5,
+        alpha: 0.94,
+      },
+      rand,
+    );
+    drawNodeGraphBump(
+      bCtx,
+      width,
+      height,
+      '#222222',
+      8,
+      '#585858',
+      '#1a1a1a',
+      1.3,
+      rand,
+    );
 
-    // Wood grain fibers
-    for (let i = 0; i < 420; i++) {
-      const y = rand() * size;
-      const len = 140 + rand() * 520;
-      const x = rand() * (size - len * 0.4);
-      const dark = rand() > 0.45;
-      ctx.strokeStyle = dark
-        ? `rgba(45, 24, 10, ${0.06 + rand() * 0.12})`
-        : `rgba(195, 145, 92, ${0.05 + rand() * 0.08})`;
-      ctx.lineWidth = 1 + rand() * 2.5;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.bezierCurveTo(
-        x + len * 0.33,
-        y + (rand() - 0.5) * 14,
-        x + len * 0.66,
-        y + (rand() - 0.5) * 14,
-        x + len,
-        y + (rand() - 0.5) * 6,
-      );
-      ctx.stroke();
-
-      bCtx.strokeStyle = dark ? '#646464' : '#969696';
-      bCtx.lineWidth = 1.2;
-      bCtx.stroke();
-    }
-
-    // Ink stains
-    for (let k = 0; k < 2; k++) {
-      const ix = k === 0 ? size * 0.16 : size * 0.85;
-      const iy = k === 0 ? size * 0.84 : size * 0.14;
-      const r = 34 + rand() * 24;
-      const ink = ctx.createRadialGradient(ix, iy, 2, ix, iy, r);
-      ink.addColorStop(0, 'rgba(18, 28, 66, 0.58)');
-      ink.addColorStop(0.6, 'rgba(24, 38, 86, 0.25)');
-      ink.addColorStop(1, 'rgba(24, 38, 86, 0)');
-      ctx.fillStyle = ink;
-      ctx.beginPath();
-      ctx.arc(ix, iy, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Carved student initials & compass scratches
-    ctx.save();
-    ctx.translate(size * 0.14, size * 0.18);
-    ctx.rotate(-0.18);
-    ctx.font = 'bold 34px Georgia, serif';
-    ctx.fillStyle = 'rgba(42, 22, 10, 0.55)';
-    ctx.fillText('A + M', 0, 0);
-    ctx.strokeStyle = 'rgba(218, 178, 126, 0.25)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeText('A + M', 1, 1);
-    ctx.restore();
-
-    ctx.save();
-    ctx.strokeStyle = 'rgba(225, 190, 145, 0.22)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(size * 0.86, size * 0.84, 52, 0.2, Math.PI * 1.6);
-    ctx.stroke();
-    ctx.restore();
-
-    // Scratches
-    for (let s = 0; s < 35; s++) {
-      const sx = rand() * size;
-      const sy = rand() * size;
-      const ang = rand() * Math.PI * 2;
-      const slen = 18 + rand() * 55;
-      ctx.strokeStyle = 'rgba(224, 188, 140, 0.18)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + Math.cos(ang) * slen, sy + Math.sin(ang) * slen);
-      ctx.stroke();
-
-      bCtx.strokeStyle = '#3c3c3c';
-      bCtx.lineWidth = 1.8;
-      bCtx.stroke();
-    }
-
-    // Carved 3x3 grid lines
-    drawGridLines(ctx, size, '#2b1608', 11, 2.2, rand, 0.72);
-    drawGridLines(ctx, size, '#c79764', 4, 1.5, rand, 0.22);
-    drawGridLines(bCtx, size, '#242424', 12, 2, rand, 0.9);
-
-    roughness = 0.62;
-    bumpScale = 0.032;
-    rimColor = 0x422a17;
-    winBarColor = 0xf59e0b;
+    roughness = 0.64;
+    bumpScale = 0.03;
+    rimColor = 0x3c2514;
+    winBarColor = 0xff5a0a;
   } else if (theme === 'notebook_page') {
-    ctx.fillStyle = '#f3eee1';
-    ctx.fillRect(0, 0, size, size);
+    // Classroom wood desk underneath + open ruled notebook resting on the center of the desk!
+    paintWoodenClassroomDeskBase(ctx, bCtx, width, height, rand, false);
 
-    // Subtle paper grain
-    for (let i = 0; i < 650; i++) {
+    const nbW = 820;
+    const nbH = 820;
+    const nbLeft = (width - nbW) * 0.5;
+    const nbTop = (height - nbH) * 0.5;
+
+    // Notebook drop shadow onto the wood desk
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 6, 3, 0.45)';
+    ctx.fillRect(nbLeft + 14, nbTop + 16, nbW, nbH);
+    ctx.restore();
+
+    // Notebook paper sheet
+    ctx.fillStyle = '#f3eee1';
+    ctx.fillRect(nbLeft, nbTop, nbW, nbH);
+    bCtx.fillStyle = '#a4a4a4';
+    bCtx.fillRect(nbLeft, nbTop, nbW, nbH);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(nbLeft, nbTop, nbW, nbH);
+    ctx.clip();
+
+    for (let i = 0; i < 420; i++) {
       ctx.fillStyle =
-        rand() > 0.5 ? 'rgba(180,170,150,0.12)' : 'rgba(255,255,255,0.2)';
-      ctx.fillRect(rand() * size, rand() * size, 3, 2);
+        rand() > 0.5 ? 'rgba(180,170,150,0.14)' : 'rgba(255,255,255,0.2)';
+      ctx.fillRect(nbLeft + rand() * nbW, nbTop + rand() * nbH, 3, 2);
     }
 
-    // Horizontal blue rules
-    ctx.strokeStyle = 'rgba(72, 130, 212, 0.36)';
+    ctx.strokeStyle = 'rgba(72, 130, 212, 0.38)';
     ctx.lineWidth = 2;
-    for (let y = 64; y < size; y += 44) {
+    for (let y = nbTop + 48; y < nbTop + nbH; y += 36) {
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(size, y);
+      ctx.moveTo(nbLeft, y);
+      ctx.lineTo(nbLeft + nbW, y);
       ctx.stroke();
     }
 
-    // Vertical pink margin line
-    ctx.strokeStyle = 'rgba(225, 90, 110, 0.55)';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(225, 90, 110, 0.58)';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(94, 0);
-    ctx.lineTo(94, size);
+    ctx.moveTo(nbLeft + 74, nbTop);
+    ctx.lineTo(nbLeft + 74, nbTop + nbH);
     ctx.stroke();
 
-    // Spiral punch holes
-    for (let h = 110; h < size; h += 160) {
-      ctx.fillStyle = '#1b1b1e';
+    for (let h = nbTop + 72; h < nbTop + nbH - 40; h += 112) {
+      ctx.fillStyle = '#2a180d';
       ctx.beginPath();
-      ctx.arc(38, h, 16, 0, Math.PI * 2);
+      ctx.arc(nbLeft + 28, h, 10, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-      ctx.lineWidth = 3;
-      ctx.stroke();
     }
+    ctx.restore();
 
-    // Hand-drawn ballpoint pen grid
-    drawGridLines(ctx, size, '#1e3a8a', 9, 4.5, rand, 0.85);
-    drawGridLines(bCtx, size, '#656565', 6, 3, rand, 0.5);
+    drawNodeGraphBoard(
+      ctx,
+      width,
+      height,
+      {
+        lineColor: '#1e3a8a',
+        lineWidth: 6,
+        padFill: 'rgba(235, 229, 214, 0.9)',
+        padHatch: 'rgba(30, 58, 138, 0.36)',
+        padBorder: '#0f172a',
+        padBorderWidth: 4.5,
+        jitter: 2.5,
+        alpha: 0.92,
+      },
+      rand,
+    );
+    drawNodeGraphBump(
+      bCtx,
+      width,
+      height,
+      '#686868',
+      5,
+      '#848484',
+      '#585858',
+      2,
+      rand,
+    );
 
-    roughness = 0.88;
-    bumpScale = 0.012;
-    rimColor = 0xd6d0c2;
+    roughness = 0.78;
+    bumpScale = 0.02;
+    rimColor = 0x3b2617;
     accentLineColor = 0x2563eb;
-    winBarColor = 0xdc2626;
+    winBarColor = 0xff5a0a;
   } else if (theme === 'blackboard') {
     const bg = ctx.createRadialGradient(
-      size * 0.5,
-      size * 0.5,
-      60,
-      size * 0.5,
-      size * 0.5,
-      size * 0.72,
+      width * 0.5,
+      height * 0.5,
+      80,
+      width * 0.5,
+      height * 0.5,
+      width * 0.58,
     );
     bg.addColorStop(0, '#22352e');
-    bg.addColorStop(1, '#14201b');
+    bg.addColorStop(1, '#121c18');
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, size, size);
+    ctx.fillRect(0, 0, width, height);
 
-    // Chalk dust clouds & erased smears
-    for (let i = 0; i < 45; i++) {
-      const cx = rand() * size;
-      const cy = rand() * size;
-      const cr = 30 + rand() * 90;
+    for (let i = 0; i < 65; i++) {
+      const cx = rand() * width;
+      const cy = rand() * height;
+      const cr = 36 + rand() * 110;
       const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, cr);
       g.addColorStop(0, `rgba(235, 240, 236, ${0.03 + rand() * 0.05})`);
       g.addColorStop(1, 'rgba(235, 240, 236, 0)');
@@ -277,95 +539,84 @@ export function generateBoardThemeAssets(
       ctx.fill();
     }
 
-    // Faint old tally marks in corner
-    ctx.strokeStyle = 'rgba(244, 244, 245, 0.16)';
-    ctx.lineWidth = 3;
-    for (let t = 0; t < 4; t++) {
-      ctx.beginPath();
-      ctx.moveTo(860 + t * 14, 120);
-      ctx.lineTo(862 + t * 14, 165);
-      ctx.stroke();
-    }
-
-    // Chalk grid
-    drawGridLines(ctx, size, '#f4f4f5', 10, 5.5, rand, 0.88);
-    drawGridLines(ctx, size, '#fde68a', 4, 8, rand, 0.25);
+    drawNodeGraphBoard(
+      ctx,
+      width,
+      height,
+      {
+        lineColor: '#f4f4f5',
+        lineWidth: 6.5,
+        highlightLineColor: 'rgba(255, 198, 120, 0.24)',
+        highlightLineWidth: 3,
+        padFill: 'rgba(24, 38, 33, 0.85)',
+        padHatch: 'rgba(244, 244, 245, 0.34)',
+        padBorder: '#fafaf9',
+        padBorderWidth: 4.5,
+        jitter: 3.0,
+        alpha: 0.9,
+      },
+      rand,
+    );
+    drawNodeGraphBump(
+      bCtx,
+      width,
+      height,
+      '#989898',
+      6,
+      '#7a7a7a',
+      '#a8a8a8',
+      2.4,
+      rand,
+    );
 
     roughness = 0.92;
     bumpScale = 0.02;
     rimColor = 0x5c3c24;
-    accentLineColor = 0xfef08a;
-    winBarColor = 0xfacc15;
+    accentLineColor = 0xff5a0a;
+    winBarColor = 0xff5a0a;
   } else if (theme === 'back_bench') {
-    // Dark varnished mahogany + compass scratches & graffiti
-    const bg = ctx.createLinearGradient(0, 0, size, size);
-    bg.addColorStop(0, '#3a2a21');
-    bg.addColorStop(0.5, '#2e2019');
-    bg.addColorStop(1, '#241812');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, size, size);
+    paintWoodenClassroomDeskBase(ctx, bCtx, width, height, rand, true);
 
-    for (let i = 0; i < 320; i++) {
-      const y = rand() * size;
-      ctx.strokeStyle = `rgba(18, 10, 6, ${0.15 + rand() * 0.2})`;
-      ctx.lineWidth = 1 + rand() * 2;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(size, y + (rand() - 0.5) * 20);
-      ctx.stroke();
-    }
-
-    // Marker tags & correction fluid doodles
-    ctx.save();
-    ctx.translate(120, 880);
-    ctx.rotate(-0.12);
-    ctx.font = 'bold 42px monospace';
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
-    ctx.fillText('BENCH #4', 0, 0);
-    ctx.restore();
-
-    ctx.save();
-    ctx.strokeStyle = 'rgba(244, 244, 245, 0.25)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(820, 120);
-    ctx.lineTo(890, 175);
-    ctx.lineTo(815, 200);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.restore();
-
-    // Heavy compass gouges
-    for (let s = 0; s < 55; s++) {
-      const x1 = rand() * size;
-      const y1 = rand() * size;
-      const x2 = x1 + (rand() - 0.5) * 90;
-      const y2 = y1 + (rand() - 0.5) * 90;
-      ctx.strokeStyle = 'rgba(195, 165, 130, 0.22)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-      bCtx.strokeStyle = '#323232';
-      bCtx.stroke();
-    }
-
-    drawGridLines(ctx, size, '#f4f4f5', 9, 4, rand, 0.55);
-    drawGridLines(bCtx, size, '#1e1e1e', 11, 3, rand, 0.9);
+    drawNodeGraphBoard(
+      ctx,
+      width,
+      height,
+      {
+        lineColor: '#fbf2e1',
+        lineWidth: 6,
+        highlightLineColor: 'rgba(12, 8, 5, 0.65)',
+        highlightLineWidth: 9,
+        padFill: 'rgba(24, 17, 12, 0.78)',
+        padHatch: 'rgba(251, 242, 225, 0.24)',
+        padBorder: '#fbf2e1',
+        padBorderWidth: 4.2,
+        jitter: 2.2,
+        alpha: 0.82,
+      },
+      rand,
+    );
+    drawNodeGraphBump(
+      bCtx,
+      width,
+      height,
+      '#1e1e1e',
+      8,
+      '#505050',
+      '#161616',
+      2.2,
+      rand,
+    );
 
     roughness = 0.58;
     bumpScale = 0.036;
     rimColor = 0x1b120e;
-    accentLineColor = 0xf97316;
-    winBarColor = 0xf97316;
+    accentLineColor = 0xff5a0a;
+    winBarColor = 0xff5a0a;
   } else {
-    // Sand: sunlit playground sand + stick-drawn grooves
     ctx.fillStyle = '#d8b780';
-    ctx.fillRect(0, 0, size, size);
+    ctx.fillRect(0, 0, width, height);
 
-    // Subtle wind ripples
-    for (let y = 0; y < size; y += 18) {
+    for (let y = 0; y < height; y += 18) {
       ctx.strokeStyle =
         (y / 18) % 2 === 0
           ? 'rgba(255, 240, 210, 0.16)'
@@ -374,20 +625,19 @@ export function generateBoardThemeAssets(
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.bezierCurveTo(
-        size * 0.33,
+        width * 0.33,
         y + 10,
-        size * 0.66,
+        width * 0.66,
         y - 10,
-        size,
+        width,
         y,
       );
       ctx.stroke();
     }
 
-    // Sand grains & tiny pebbles
-    for (let g = 0; g < 1800; g++) {
-      const gx = rand() * size;
-      const gy = rand() * size;
+    for (let g = 0; g < 2600; g++) {
+      const gx = rand() * width;
+      const gy = rand() * height;
       const r = 1 + rand() * 2.2;
       ctx.fillStyle =
         rand() > 0.5 ? 'rgba(110, 78, 40, 0.22)' : 'rgba(255, 248, 232, 0.28)';
@@ -396,16 +646,41 @@ export function generateBoardThemeAssets(
       bCtx.fillRect(gx, gy, r, r);
     }
 
-    // Stick-drawn sunken grooves (dark shadow trough + bright ridge)
-    drawGridLines(ctx, size, '#8f6939', 16, 7, rand, 0.72);
-    drawGridLines(ctx, size, '#f5deb5', 5, 7, rand, 0.35);
-    drawGridLines(bCtx, size, '#1a1a1a', 18, 7, rand, 0.95);
+    drawNodeGraphBoard(
+      ctx,
+      width,
+      height,
+      {
+        lineColor: '#78552b',
+        lineWidth: 10,
+        highlightLineColor: 'rgba(247, 224, 181, 0.45)',
+        highlightLineWidth: 4,
+        padFill: 'rgba(182, 144, 92, 0.55)',
+        padHatch: 'rgba(104, 71, 32, 0.48)',
+        padBorder: '#69471f',
+        padBorderWidth: 5.5,
+        jitter: 3.5,
+        alpha: 0.88,
+      },
+      rand,
+    );
+    drawNodeGraphBump(
+      bCtx,
+      width,
+      height,
+      '#1a1a1a',
+      12,
+      '#484848',
+      '#141414',
+      3.5,
+      rand,
+    );
 
     roughness = 0.94;
     bumpScale = 0.04;
     rimColor = 0x9b794a;
-    accentLineColor = 0xfbbf24;
-    winBarColor = 0xd97706;
+    accentLineColor = 0xff5a0a;
+    winBarColor = 0xff5a0a;
   }
 
   const map = new THREE.CanvasTexture(colorCanvas);
