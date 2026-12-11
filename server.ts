@@ -304,8 +304,28 @@ async function start() {
     });
     app.use(vite.middlewares);
   } else if (fs.existsSync(distDir)) {
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders(res, filePath) {
+          if (
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('manifest.webmanifest')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (filePath.endsWith('.html')) {
+            res.setHeader(
+              'Cross-Origin-Opener-Policy',
+              'same-origin-allow-popups',
+            );
+          }
+        },
+      }),
+    );
     app.get('*', (_req, res) => {
+      res.setHeader(
+        'Cross-Origin-Opener-Policy',
+        'same-origin-allow-popups',
+      );
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

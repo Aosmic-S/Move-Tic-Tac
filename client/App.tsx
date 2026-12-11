@@ -32,16 +32,27 @@ import { MatchHud } from './components/MatchHud';
 import { ObjectSelectScreen } from './components/ObjectSelectScreen';
 import { ServerWakeOverlay } from './components/ServerWakeOverlay';
 import { VersusScreen } from './components/VersusScreen';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
+  consumeGoogleRedirectResult,
+  isEmbeddedIframe,
+  isStandalonePWA,
   loadCloudProfile,
   saveCloudProfile,
   signInWithGooglePopup,
+  signInWithGoogleRedirect,
   signOutFirebase,
   subscribeToAuth,
 } from './firebase/firebase';
 import { createGameSocket, wakeServer } from './network/socketClient';
 import type { GameSocket } from './network/socketClient';
 import { BoardScene } from './three/BoardScene';
+import {
+  canOfferRedirectRetry,
+  extractAuthErrorCode,
+  formatAuthErrorMessage,
+  shouldFallbackToRedirect,
+} from './utils/authUtils';
 import {
   mergeGuestWithCloud,
   sanitizeProfileForCloud,
@@ -127,6 +138,7 @@ export default function App() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [showRedirectFallback, setShowRedirectFallback] = useState(false);
 
   const unlockedIds = useMemo(
     () => getUnlockedObjectIds(profile.wins),
@@ -164,9 +176,34 @@ export default function App() {
     [],
   );
 
-  // Subscribe to Firebase Auth & hydrate cloud profile on Google sign-in
+  // Subscribe to Firebase Auth, process any redirect login result, & hydrate cloud profile
   useEffect(() => {
     let active = true;
+
+    void consumeGoogleRedirectResult()
+      .then((redirectUser) => {
+        if (!active || !redirectUser) return;
+        setAuthError(null);
+        setShowRedirectFallback(false);
+        try {
+          window.localStorage.setItem(AUTH_MODE_KEY, 'google');
+        } catch {
+          // Ignore storage error
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        const code = extractAuthErrorCode(err);
+        console.error('Google redirect sign-in failed:', code, err);
+        setAuthError(
+          formatAuthErrorMessage(
+            err,
+            window.location.hostname,
+            isEmbeddedIframe(),
+          ),
+        );
+      });
+
     const unsub = subscribeToAuth(async (user) => {
       if (!active) return;
       if (user) {
@@ -178,6 +215,7 @@ export default function App() {
         setAuthMode('google');
         setShowAuthModal(false);
         setAuthError(null);
+        setShowRedirectFallback(false);
         try {
           window.localStorage.setItem(AUTH_MODE_KEY, 'google');
         } catch {
@@ -251,32 +289,98 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [authReady, authMode, firebaseUser, profile]);
 
-  const handleGoogleLogin = useCallback(async () => {
+  const handleGoogleRedirectLogin = useCallback(async () => {
+    if (!navigator.onLine) {
+      setAuthError(
+        'You are offline. Google Sign-In needs internet — you can Play as Guest offline.',
+      );
+      return;
+    }
     setAuthBusy(true);
     setAuthError(null);
+    setShowRedirectFallback(false);
+    try {
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      const code = extractAuthErrorCode(err);
+      console.error('Google redirect sign-in initiation failed:', code, err);
+      setAuthError(
+        formatAuthErrorMessage(
+          err,
+          window.location.hostname,
+          isEmbeddedIframe(),
+        ),
+      );
+      setAuthBusy(false);
+    }
+  }, []);
+
+  const handleGoogleLogin = useCallback(async () => {
+    if (!navigator.onLine) {
+      setAuthError(
+        'You are offline. Google Sign-In needs internet — you can Play as Guest offline.',
+      );
+      return;
+    }
+
+    const embedded = isEmbeddedIframe();
+    setAuthBusy(true);
+    setAuthError(null);
+    setShowRedirectFallback(false);
+
+    // Installed standalone PWAs on mobile often break popup opener communication;
+    // when top-level standalone, use full-page redirect directly for reliable sign-in.
+    const isCoarsePointer =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    if (!embedded && isStandalonePWA() && isCoarsePointer) {
+      try {
+        await signInWithGoogleRedirect();
+        return;
+      } catch (err) {
+        const code = extractAuthErrorCode(err);
+        console.error('Standalone PWA Google sign-in failed:', code, err);
+        setAuthError(
+          formatAuthErrorMessage(err, window.location.hostname, embedded),
+        );
+        setAuthBusy(false);
+        return;
+      }
+    }
+
     try {
       await signInWithGooglePopup();
     } catch (err) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code)
-          : '';
-      if (
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request'
-      ) {
-        setAuthError(
-          'Google sign-in popup was closed. Try again or continue as Guest.',
-        );
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError(
-          'Browser blocked the sign-in popup. Allow popups or play as Guest.',
-        );
-      } else {
-        setAuthError(
-          'Could not complete Google sign-in. Try again or continue as Guest.',
-        );
+      const code = extractAuthErrorCode(err);
+      console.error('Google popup sign-in failed:', code, err);
+
+      if (shouldFallbackToRedirect(code, embedded)) {
+        try {
+          await signInWithGoogleRedirect();
+          return;
+        } catch (redirectErr) {
+          const redirectCode = extractAuthErrorCode(redirectErr);
+          console.error(
+            'Google redirect fallback failed:',
+            redirectCode,
+            redirectErr,
+          );
+          setAuthError(
+            formatAuthErrorMessage(
+              redirectErr,
+              window.location.hostname,
+              embedded,
+            ),
+          );
+          setAuthBusy(false);
+          return;
+        }
       }
+
+      setShowRedirectFallback(canOfferRedirectRetry(code, embedded));
+      setAuthError(
+        formatAuthErrorMessage(err, window.location.hostname, embedded),
+      );
     } finally {
       setAuthBusy(false);
     }
@@ -288,14 +392,17 @@ export default function App() {
     } catch {
       // Ignore storage error
     }
+    setAuthBusy(false);
     setAuthMode('guest');
     setShowAuthModal(false);
     setAuthError(null);
+    setShowRedirectFallback(false);
   }, []);
 
   const handleSignOut = useCallback(async () => {
     setAuthBusy(true);
     setAuthError(null);
+    setShowRedirectFallback(false);
     try {
       await signOutFirebase();
     } finally {
@@ -1151,10 +1258,13 @@ export default function App() {
               googleEmail={firebaseUser?.email ?? null}
               authBusy={authBusy}
               authError={authError}
+              showRedirectFallback={showRedirectFallback}
               onGoogleLogin={handleGoogleLogin}
+              onGoogleRedirectLogin={handleGoogleRedirectLogin}
               onSignOut={handleSignOut}
               onSwitchLoginMode={() => {
                 setAuthError(null);
+                setShowRedirectFallback(false);
                 setShowAuthModal(true);
               }}
             />
@@ -1167,8 +1277,21 @@ export default function App() {
               <AuthGateModal
                 busy={authBusy}
                 error={authError}
+                authMode={authMode}
+                googleEmail={firebaseUser?.email ?? null}
+                googleName={firebaseUser?.displayName ?? null}
+                canDismissToGuest={authMode === 'guest'}
+                showRedirectFallback={showRedirectFallback}
                 onGoogleLogin={handleGoogleLogin}
+                onGoogleRedirectLogin={handleGoogleRedirectLogin}
                 onGuestLogin={handleGuestLogin}
+                onSignOut={handleSignOut}
+                onClose={() => {
+                  setAuthBusy(false);
+                  setAuthError(null);
+                  setShowRedirectFallback(false);
+                  setShowAuthModal(false);
+                }}
               />
             )}
 
@@ -1300,6 +1423,8 @@ export default function App() {
           visible={serverWaking}
           onCancel={() => setServerWaking(false)}
         />
+
+        <OfflineIndicator />
       </div>
     </MotionConfig>
   );

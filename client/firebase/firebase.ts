@@ -1,9 +1,11 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type Unsubscribe,
   type User,
@@ -97,6 +99,26 @@ async function testConnection(): Promise<void> {
 }
 void testConnection();
 
+export function isEmbeddedIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export function isStandalonePWA(): boolean {
+  try {
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone ===
+        true
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function subscribeToAuth(
   cb: (user: User | null) => void,
 ): Unsubscribe {
@@ -106,6 +128,15 @@ export function subscribeToAuth(
 export async function signInWithGooglePopup(): Promise<User> {
   const cred = await signInWithPopup(auth, googleProvider);
   return cred.user;
+}
+
+export async function signInWithGoogleRedirect(): Promise<void> {
+  await signInWithRedirect(auth, googleProvider);
+}
+
+export async function consumeGoogleRedirectResult(): Promise<User | null> {
+  const result = await getRedirectResult(auth);
+  return result?.user ?? null;
 }
 
 export async function signOutFirebase(): Promise<void> {

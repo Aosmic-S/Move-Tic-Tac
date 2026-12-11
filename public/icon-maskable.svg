@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Full-bleed background for maskable icon -->
+  <rect width="512" height="512" fill="#0e0b09"/>
+  <rect x="56" y="56" width="400" height="400" rx="32" fill="#15100c" stroke="#2a1f18" stroke-width="4"/>
+  
+  <!-- Safe zone contained grid & pieces -->
+  <line x1="200" y1="120" x2="200" y2="392" stroke="#ff5a0a" stroke-width="10" stroke-linecap="round" opacity="0.45"/>
+  <line x1="312" y1="120" x2="312" y2="392" stroke="#ff5a0a" stroke-width="10" stroke-linecap="round" opacity="0.45"/>
+  <line x1="120" y1="200" x2="392" y2="200" stroke="#ff5a0a" stroke-width="10" stroke-linecap="round" opacity="0.45"/>
+  <line x1="120" y1="312" x2="392" y2="312" stroke="#ff5a0a" stroke-width="10" stroke-linecap="round" opacity="0.45"/>
+  
+  <line x1="144" y1="144" x2="368" y2="368" stroke="#ff5a0a" stroke-width="6" stroke-linecap="round" opacity="0.35"/>
+  <line x1="368" y1="144" x2="144" y2="368" stroke="#ff5a0a" stroke-width="6" stroke-linecap="round" opacity="0.35"/>
+  
+  <circle cx="144" cy="144" r="12" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="256" cy="144" r="12" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="368" cy="144" r="12" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="144" cy="256" r="12" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="256" cy="256" r="18" fill="#ff5a0a"/>
+  <circle cx="368" cy="256" r="12" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="144" cy="368" r="12" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="256" cy="368" r="12" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="368" cy="368" r="12" fill="#ff5a0a" opacity="0.8"/>
+
+  <!-- P1 Piece -->
+  <rect x="116" y="116" width="56" height="56" rx="6" fill="#fbf2e1" stroke="#ff5a0a" stroke-width="5"/>
+  <rect x="124" y="122" width="40" height="18" rx="3" fill="#ff5a0a"/>
+
+  <!-- Center piece -->
+  <circle cx="256" cy="256" r="32" fill="#ff5a0a" stroke="#fbf2e1" stroke-width="5"/>
+  <circle cx="256" cy="256" r="10" fill="#0e0b09"/>
+
+  <!-- P2 Piece -->
+  <rect x="340" y="340" width="56" height="56" rx="10" fill="#38bdf8" stroke="#fbf2e1" stroke-width="5"/>
+
+  <!-- Slide motion indicator from 1 -> 5 -->
+  <path d="M185 185 L220 220" stroke="#fbf2e1" stroke-width="5" stroke-linecap="round" stroke-dasharray="6 4"/>
+  <polygon points="228,228 214,225 225,214" fill="#fbf2e1"/>
+</svg>

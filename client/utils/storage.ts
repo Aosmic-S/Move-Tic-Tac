@@ -86,7 +86,10 @@ export function loadProfile(): PlayerProfile {
         avatarId: parsed.avatarId ?? DEFAULT_PROFILE.avatarId,
         rulesConfig: {
           ...DEFAULT_RULES_CONFIG,
-          ...(parsed.rulesConfig ?? {}),
+          adjacency: 'lines',
+          vanishingMarks: false,
+          shiftingBoard: false,
+          noWinOnPlacement: true,
         },
       };
     }
@@ -99,8 +102,10 @@ export function loadProfile(): PlayerProfile {
         ...legacy,
         rulesConfig: {
           ...DEFAULT_RULES_CONFIG,
-          ...(legacy.rulesConfig ?? {}),
           adjacency: 'lines',
+          vanishingMarks: false,
+          shiftingBoard: false,
+          noWinOnPlacement: true,
         },
       };
     }

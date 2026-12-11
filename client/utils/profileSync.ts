@@ -3,7 +3,6 @@ import {
   DEFAULT_RULES_CONFIG,
 } from '../../shared';
 import type {
-  AdjacencyMode,
   BoardThemeId,
   RulesConfig,
 } from '../../shared';
@@ -19,12 +18,6 @@ const VALID_AVATAR_IDS: readonly StudentAvatarId[] = [
 ];
 
 const VALID_THEMES: readonly BoardThemeId[] = BOARD_THEMES.map((t) => t.id);
-
-const VALID_ADJACENCY: readonly AdjacencyMode[] = [
-  'lines',
-  'orthogonal',
-  'all',
-];
 
 export interface CloudUserProfilePayload {
   uid: string;
@@ -47,9 +40,6 @@ export function sanitizePlayerName(raw: string | null | undefined, fallback = 'Y
 
 export function sanitizeRulesConfig(raw: Partial<RulesConfig> | undefined): RulesConfig {
   const base = DEFAULT_RULES_CONFIG;
-  const adjacency = raw?.adjacency && VALID_ADJACENCY.includes(raw.adjacency)
-    ? raw.adjacency
-    : base.adjacency;
 
   const maxPiecesRaw = typeof raw?.maxPiecesPerPlayer === 'number' && Number.isFinite(raw.maxPiecesPerPlayer)
     ? Math.round(raw.maxPiecesPerPlayer)
@@ -67,13 +57,13 @@ export function sanitizeRulesConfig(raw: Partial<RulesConfig> | undefined): Rule
   const shiftInterval = Math.max(1, Math.min(20, shiftIntervalRaw));
 
   return {
-    adjacency,
+    adjacency: 'lines',
     maxPiecesPerPlayer,
     maxTurns,
-    vanishingMarks: typeof raw?.vanishingMarks === 'boolean' ? raw.vanishingMarks : base.vanishingMarks,
-    shiftingBoard: typeof raw?.shiftingBoard === 'boolean' ? raw.shiftingBoard : base.shiftingBoard,
+    vanishingMarks: false,
+    shiftingBoard: false,
     shiftInterval,
-    noWinOnPlacement: typeof raw?.noWinOnPlacement === 'boolean' ? raw.noWinOnPlacement : base.noWinOnPlacement,
+    noWinOnPlacement: true,
   };
 }
 

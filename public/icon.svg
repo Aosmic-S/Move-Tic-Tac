@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#0e0b09"/>
+  <!-- Subtle desk wood texture grid line background -->
+  <rect x="32" y="32" width="448" height="448" rx="64" fill="#15100c" stroke="#2a1f18" stroke-width="4"/>
+  
+  <!-- Drawn Move Tic Tac lines -->
+  <!-- Orthogonal lines -->
+  <line x1="184" y1="96" x2="184" y2="416" stroke="#ff5a0a" stroke-width="12" stroke-linecap="round" opacity="0.45"/>
+  <line x1="328" y1="96" x2="328" y2="416" stroke="#ff5a0a" stroke-width="12" stroke-linecap="round" opacity="0.45"/>
+  <line x1="96" y1="184" x2="416" y2="184" stroke="#ff5a0a" stroke-width="12" stroke-linecap="round" opacity="0.45"/>
+  <line x1="96" y1="328" x2="416" y2="328" stroke="#ff5a0a" stroke-width="12" stroke-linecap="round" opacity="0.45"/>
+  
+  <!-- Diagonal lines passing through center (Node 1 to 5 to 9, Node 3 to 5 to 7) -->
+  <line x1="120" y1="120" x2="392" y2="392" stroke="#ff5a0a" stroke-width="8" stroke-linecap="round" opacity="0.35"/>
+  <line x1="392" y1="120" x2="120" y2="392" stroke="#ff5a0a" stroke-width="8" stroke-linecap="round" opacity="0.35"/>
+  
+  <!-- 9 Grid Nodes (Carved Desk Points) -->
+  <circle cx="120" cy="120" r="14" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="256" cy="120" r="14" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="392" cy="120" r="14" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="120" cy="256" r="14" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="256" cy="256" r="22" fill="#ff5a0a"/>
+  <circle cx="392" cy="256" r="14" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="120" cy="392" r="14" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="256" cy="392" r="14" fill="#ff5a0a" opacity="0.8"/>
+  <circle cx="392" cy="392" r="14" fill="#ff5a0a" opacity="0.8"/>
+
+  <!-- P1 Eraser Piece on Top-Left (Node 1) -->
+  <rect x="88" y="88" width="64" height="64" rx="8" fill="#fbf2e1" stroke="#ff5a0a" stroke-width="6"/>
+  <rect x="96" y="96" width="48" height="20" rx="4" fill="#ff5a0a"/>
+
+  <!-- P1 Pencil Sharpener on Center (Node 5) -->
+  <circle cx="256" cy="256" r="38" fill="#ff5a0a" stroke="#fbf2e1" stroke-width="6"/>
+  <circle cx="256" cy="256" r="14" fill="#0e0b09"/>
+
+  <!-- P2 Blue Cap on Bottom-Right (Node 9) -->
+  <rect x="360" y="360" width="64" height="64" rx="12" fill="#38bdf8" stroke="#fbf2e1" stroke-width="6"/>
+  
+  <!-- Slide motion indicator arrows from 1 -> 5 -->
+  <path d="M165 165 L215 215" stroke="#fbf2e1" stroke-width="6" stroke-linecap="round" stroke-dasharray="8 6"/>
+  <polygon points="225,225 205,222 222,205" fill="#fbf2e1"/>
+</svg>

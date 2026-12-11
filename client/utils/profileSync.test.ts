@@ -117,4 +117,17 @@ describe('profileSync helpers', () => {
     expect(hydrated.matchesPlayed).toBe(3);
     expect(sanitizeRulesConfig(undefined)).toEqual(DEFAULT_RULES_CONFIG);
   });
+
+  it('strips custom modes so vanishingMarks and shiftingBoard are always disabled', () => {
+    const legacyExtreme = sanitizeRulesConfig({
+      adjacency: 'all',
+      vanishingMarks: true,
+      shiftingBoard: true,
+      noWinOnPlacement: false,
+    });
+    expect(legacyExtreme.adjacency).toBe('lines');
+    expect(legacyExtreme.vanishingMarks).toBe(false);
+    expect(legacyExtreme.shiftingBoard).toBe(false);
+    expect(legacyExtreme.noWinOnPlacement).toBe(true);
+  });
 });

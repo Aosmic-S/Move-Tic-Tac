@@ -28,6 +28,8 @@ import {
 } from '../utils/storage';
 import { BrandLogo } from './BrandLogo';
 import { STUDENT_AVATARS, StudentAvatar } from './StudentAvatar';
+import { PWAInstallButton } from './PWAInstallButton';
+import { useOnlineStatus } from '../utils/useOnlineStatus';
 
 interface HomeMenuProps {
   playerName: string;
@@ -62,7 +64,9 @@ interface HomeMenuProps {
   googleEmail: string | null;
   authBusy: boolean;
   authError: string | null;
+  showRedirectFallback?: boolean;
   onGoogleLogin: () => void;
+  onGoogleRedirectLogin?: () => void;
   onSignOut: () => void;
   onSwitchLoginMode: () => void;
 }
@@ -75,65 +79,35 @@ type SubPanel =
   | 'friend'
   | 'settings';
 
-type ComputerModeId = 'classic' | 'vanishing' | 'shifting' | 'extreme';
-
-const COMPUTER_MODES: readonly {
-  id: ComputerModeId;
-  title: string;
-  desc: string;
-  buildRules: (base: RulesConfig) => RulesConfig;
+const AI_DIFFICULTIES: readonly {
+  id: AiDifficulty;
+  name: string;
+  tagline: string;
+  description: string;
 }[] = [
   {
-    id: 'classic',
-    title: 'CLASSIC LINES',
-    desc: 'Slide along drawn desk lines. No 3-in-a-row on placement.',
-    buildRules: (base) => ({
-      ...base,
-      adjacency: 'lines',
-      noWinOnPlacement: true,
-      vanishingMarks: false,
-      shiftingBoard: false,
-      maxTurns: 50,
-    }),
+    id: 'easy',
+    name: 'Daydreamer',
+    tagline: 'Casual Backbencher',
+    description: 'Relaxes during class. Misses obvious line traps and allows easy counters.',
   },
   {
-    id: 'vanishing',
-    title: 'VANISHING MARKS',
-    desc: 'Every 4th placement erases your oldest piece from the desk.',
-    buildRules: (base) => ({
-      ...base,
-      adjacency: 'lines',
-      noWinOnPlacement: true,
-      vanishingMarks: true,
-      shiftingBoard: false,
-      maxTurns: 50,
-    }),
+    id: 'medium',
+    name: 'Classmate',
+    tagline: 'Solid Tactician',
+    description: 'Pays attention in class. Blocks straight winning lines and takes open diagonals.',
   },
   {
-    id: 'shifting',
-    title: 'SHIFTING BENCH',
-    desc: 'Every 4 turns the grid shifts a row or column across the wood.',
-    buildRules: (base) => ({
-      ...base,
-      adjacency: 'lines',
-      noWinOnPlacement: true,
-      vanishingMarks: false,
-      shiftingBoard: true,
-      maxTurns: 50,
-    }),
+    id: 'hard',
+    name: 'Class Prefect',
+    tagline: 'Sharp Strategist',
+    description: 'Thinks two moves ahead, sets up diagonal center forks, and punishes open cells.',
   },
   {
-    id: 'extreme',
-    title: 'EXTREME RULES',
-    desc: 'Vanishing marks + shifting grid + tight 30-turn school bell.',
-    buildRules: (base) => ({
-      ...base,
-      adjacency: 'lines',
-      noWinOnPlacement: true,
-      vanishingMarks: true,
-      shiftingBoard: true,
-      maxTurns: 30,
-    }),
+    id: 'topper',
+    name: 'Topper',
+    tagline: 'Backbench Legend',
+    description: 'Master of line calculations with minimax lookahead and near-flawless defense.',
   },
 ];
 
@@ -170,7 +144,9 @@ export function HomeMenu({
   googleEmail,
   authBusy,
   authError,
+  showRedirectFallback = false,
   onGoogleLogin,
+  onGoogleRedirectLogin,
   onSignOut,
   onSwitchLoginMode,
 }: HomeMenuProps) {
@@ -187,13 +163,9 @@ export function HomeMenu({
   const [drawerTab, setDrawerTab] = useState<'all' | 'unlocked' | 'p2'>('all');
   const [drawerObjId, setDrawerObjId] = useState<DeskObjectId>('eraser');
 
+  const isOnline = useOnlineStatus();
+
   // Computer setup state
-  const [aiMode, setAiMode] = useState<ComputerModeId>(() => {
-    if (rulesConfig.vanishingMarks && rulesConfig.shiftingBoard) return 'extreme';
-    if (rulesConfig.vanishingMarks) return 'vanishing';
-    if (rulesConfig.shiftingBoard) return 'shifting';
-    return 'classic';
-  });
   const [aiLevel, setAiLevel] = useState<AiDifficulty>('medium');
 
   const rankInfo = useMemo(() => getBenchRank(wins), [wins]);
@@ -269,78 +241,277 @@ export function HomeMenu({
           key="home-landing"
           className="flex flex-col justify-between h-full w-full max-w-5xl mx-auto px-4 py-4 sm:px-8 sm:py-6"
         >
-            {/* Top Bar: Left Emblem + Right Backbench Utility Tiles */}
-            <header className="flex items-start justify-between gap-3">
-              <div className="pointer-events-auto pt-1">
-                <BrandLogo />
-                <p className="mt-1 text-[10px] sm:text-[11px] font-medium tracking-[0.15em] sm:tracking-[0.2em] uppercase text-[#fbf2e1]/75 menu-item-shadow whitespace-nowrap">
-                  Classroom Desk Tactics
-                </p>
-              </div>
-
-              <div className="pointer-events-auto flex flex-col items-end gap-1.5 w-[188px] sm:w-[228px]">
-                {/* Student Profile Tile */}
-                <button
-                  type="button"
-                  onClick={() => setSubPanel('profile')}
-                  className="w-full bb-panel bb-panel-hover p-2 sm:p-2.5 flex items-center gap-2.5 text-left transition-colors cursor-pointer"
-                >
-                  <StudentAvatar
-                    avatarId={avatarId}
-                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-[2px] border border-[#fff4e4]/25"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="font-display-condensed font-bold text-base sm:text-lg uppercase leading-none text-[#fbf2e1] truncate">
-                        {playerName || 'YOU'}
-                      </span>
-                      <span
-                        className={`text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded-[2px] shrink-0 ${
-                          authMode === 'google'
-                            ? 'bg-[#ff5a0a]/20 text-[#ff5a0a]'
-                            : 'bg-[#fff4e4]/10 text-[#fbf2e1]/60'
-                        }`}
-                      >
-                        {authMode === 'google' ? 'GOOGLE' : 'GUEST'}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 text-[11px] leading-tight text-[#fbf2e1]/75 truncate">
-                      {rankInfo.label}
-                    </div>
-                    <div className="text-[11px] leading-tight text-[#ff5a0a] font-semibold tabular-nums">
-                      {wins} {wins === 1 ? 'win' : 'wins'}
-                    </div>
+            {/* 1. MOBILE LANDING DESIGN (<640px) */}
+            <div className="flex sm:hidden flex-col justify-between h-full w-full">
+              {/* Mobile Top Bar */}
+              <header className="w-full flex items-center justify-between gap-2 pointer-events-auto">
+                <div className="min-w-0 flex items-center gap-2">
+                  <BrandLogo />
+                  <div className="min-w-0">
+                    <span className="font-display-condensed font-extrabold text-sm uppercase tracking-wider text-[#ff5a0a] block leading-none">
+                      MOVE TIC TAC
+                    </span>
+                    <span className="text-[9px] uppercase tracking-wider text-[#fbf2e1]/65 block leading-tight truncate">
+                      Desk Tactics
+                    </span>
                   </div>
-                </button>
+                </div>
 
-                {/* Bench Rank / Stats Tile */}
-                <button
-                  type="button"
-                  onClick={() => setSubPanel('profile')}
-                  className="w-full bb-panel bb-panel-hover px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
-                >
-                  <span className="font-display-condensed font-bold text-sm sm:text-base uppercase tracking-wider text-[#fbf2e1]">
-                    BENCH RANK
-                  </span>
-                  <span className="text-xs font-bold text-[#ff5a0a] tabular-nums">
-                    {unlockedIds.length}/{DESK_OBJECTS.length}
-                  </span>
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {/* PWA Install Button */}
+                  <PWAInstallButton />
 
-                {/* Settings + Sound Row */}
-                <div className="w-full flex gap-1.5">
+                  {/* Dedicated Mobile Account Button */}
                   <button
                     type="button"
-                    onClick={() => setSubPanel('settings')}
-                    className="flex-1 bb-panel bb-panel-hover px-3 py-2 text-left font-display-condensed font-bold text-sm sm:text-base uppercase tracking-wider text-[#fbf2e1] transition-colors cursor-pointer"
+                    onClick={onSwitchLoginMode}
+                    className={`px-2 py-1 rounded-[2px] text-[10px] font-bold uppercase tracking-wider border cursor-pointer ${
+                      authMode === 'google'
+                        ? 'border-[#ff5a0a]/50 bg-[#ff5a0a]/15 text-[#ff5a0a]'
+                        : 'border-[#fff4e4]/20 bg-[#090706] text-[#fbf2e1]/85 hover:text-[#fbf2e1]'
+                    }`}
                   >
-                    SETTINGS
+                    {authMode === 'google' ? 'Account' : 'Sign In'}
                   </button>
+
+                  {/* Sound Toggle */}
                   <button
                     type="button"
                     onClick={onToggleSound}
                     aria-label={soundMuted ? 'Unmute audio' : 'Mute audio'}
-                    className="bb-panel bb-panel-hover px-3 py-2 flex items-center justify-center text-[#fbf2e1] transition-colors cursor-pointer"
+                    className="w-8 h-8 bb-panel bb-panel-hover flex items-center justify-center text-[#fbf2e1] cursor-pointer"
+                  >
+                    {soundMuted ? (
+                      <VolumeX className="w-3.5 h-3.5 text-[#fbf2e1]/60" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 text-[#ff5a0a]" />
+                    )}
+                  </button>
+
+                  {/* Profile Avatar Pill */}
+                  <button
+                    type="button"
+                    onClick={() => setSubPanel('profile')}
+                    aria-label="Open profile"
+                    className="bb-panel bb-panel-hover p-1 flex items-center gap-1.5 text-left cursor-pointer"
+                  >
+                    <StudentAvatar
+                      avatarId={avatarId}
+                      className="w-7 h-7 rounded-[1px] border border-[#fff4e4]/25 shrink-0"
+                    />
+                    <div className="hidden min-[375px]:block max-w-[62px] min-w-0 pr-1">
+                      <span className="block text-[11px] font-bold text-[#fbf2e1] truncate leading-tight">
+                        {playerName || 'YOU'}
+                      </span>
+                      <span className="block text-[9px] text-[#ff5a0a] font-semibold tabular-nums leading-none">
+                        {wins}W
+                      </span>
+                    </div>
+                  </button>
+                </div>
+              </header>
+
+              {/* Mobile Mode Stack */}
+              <div className="pointer-events-auto w-full flex flex-col gap-2 pb-1">
+                <section aria-label="Game modes" className="w-full flex flex-col gap-2">
+                  <button
+                    type="button"
+                    data-start="true"
+                    onClick={() => onStartLocal()}
+                    className="group w-full bb-panel bb-panel-hover px-3.5 py-3 flex items-center justify-between text-left transition-colors cursor-pointer active:scale-[0.99]"
+                  >
+                    <span className="font-display-condensed font-bold text-xl uppercase tracking-wider text-[#fbf2e1]">
+                      PASS &amp; PLAY
+                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#ff5a0a]">
+                      2P DESK · OFFLINE
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSubPanel('ai')}
+                    className="group w-full bb-panel bb-panel-hover px-3.5 py-3 flex items-center justify-between text-left transition-colors cursor-pointer active:scale-[0.99]"
+                  >
+                    <span className="font-display-condensed font-bold text-xl uppercase tracking-wider text-[#fbf2e1]">
+                      COMPUTER
+                    </span>
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/70 group-hover:text-[#fbf2e1]">
+                      AI BOTS · OFFLINE
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!isOnline}
+                    onClick={() => setSubPanel('friend')}
+                    className={`group w-full bb-panel px-3.5 py-3 flex items-center justify-between text-left transition-colors ${
+                      isOnline
+                        ? 'bb-panel-hover cursor-pointer active:scale-[0.99]'
+                        : 'opacity-55 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="font-display-condensed font-bold text-xl uppercase tracking-wider text-[#fbf2e1]">
+                      FRIENDS
+                    </span>
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/60">
+                      {isOnline ? 'ROOM CODE' : 'ONLINE ONLY'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!isOnline}
+                    onClick={onStartCasual}
+                    className={`group w-full bb-panel px-3.5 py-3 flex items-center justify-between text-left transition-colors ${
+                      isOnline
+                        ? 'bb-panel-hover cursor-pointer active:scale-[0.99]'
+                        : 'opacity-55 cursor-not-allowed'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="font-display-condensed font-bold text-xl uppercase tracking-wider text-[#fbf2e1]">
+                        ONLINE
+                      </span>
+                      {isOnline ? (
+                        <span className="px-1.5 py-0.5 bg-[#ff5a0a] text-[#120e0b] font-display-condensed font-bold text-[10px] uppercase tracking-wider rounded-[2px]">
+                          QUICK
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 bg-[#2a170b] text-[#ff5a0a] border border-[#ff5a0a]/50 font-display-condensed font-bold text-[10px] uppercase tracking-wider rounded-[2px]">
+                          OFFLINE
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/60">
+                      {isOnline ? 'MATCHMAKE' : 'NEEDS INTERNET'}
+                    </span>
+                  </button>
+
+                  {/* 2-Column Square Quick Action Tiles */}
+                  <div className="grid grid-cols-2 gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setSubPanel('drawer')}
+                      className="bb-panel bb-panel-hover p-2.5 text-left flex flex-col justify-between min-h-[64px] transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-bold text-[#ff5a0a] tabular-nums">
+                        <span>{unlockedIds.length} OPEN</span>
+                        <span className="text-[#fbf2e1]/50">/{DESK_OBJECTS.length}</span>
+                      </div>
+                      <div className="font-display-condensed font-bold text-base uppercase tracking-wider text-[#fbf2e1] leading-none mt-1.5">
+                        BENCH DRAWER
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSubPanel('settings')}
+                      className="bb-panel bb-panel-hover p-2.5 text-left flex flex-col justify-between min-h-[64px] transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#fbf2e1]/80 truncate">
+                        <span
+                          className="w-2.5 h-2.5 rounded-[1px] shrink-0 border border-[#fff4e4]/30"
+                          style={{ backgroundColor: activeThemeMeta.previewColor }}
+                        />
+                        <span className="truncate">{activeThemeMeta.name}</span>
+                      </div>
+                      <div className="font-display-condensed font-bold text-base uppercase tracking-wider text-[#fbf2e1] leading-none mt-1.5">
+                        RULES &amp; DESK
+                      </div>
+                    </button>
+                  </div>
+                </section>
+
+                <footer className="w-full pt-2 border-t border-[#fff4e4]/14 flex items-center justify-between text-[10px] text-[#fbf2e1]/70 menu-item-shadow">
+                  <span className="font-display-condensed font-bold uppercase tracking-wider text-[#fbf2e1]">
+                    Aosmic Studio
+                  </span>
+                  <a
+                    href="https://instagram.com/i_aosmic"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-[#ff5a0a] transition-colors"
+                  >
+                    @i_aosmic
+                  </a>
+                  <a
+                    href="https://aosmicstudio.vercel.app"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#ff5a0a] hover:text-[#fbf2e1] transition-colors"
+                  >
+                    aosmicstudio.vercel.app
+                  </a>
+                </footer>
+              </div>
+            </div>
+
+            {/* 2. TABLET LANDING DESIGN (640px - 1023px, sm:max-lg) */}
+            <div className="hidden sm:flex lg:hidden flex-col justify-between h-full w-full">
+              {/* Tablet Horizontal Dashboard Bar */}
+              <header className="w-full flex items-center justify-between gap-4 pointer-events-auto pb-4">
+                <div className="pt-1">
+                  <BrandLogo />
+                  <p className="mt-1 text-xs font-medium tracking-[0.2em] uppercase text-[#fbf2e1]/75 menu-item-shadow whitespace-nowrap">
+                    Classroom Desk Tactics
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {/* Tablet PWA Install Button */}
+                  <PWAInstallButton />
+
+                  {/* Tablet Profile Chip */}
+                  <button
+                    type="button"
+                    onClick={() => setSubPanel('profile')}
+                    className="bb-panel bb-panel-hover px-3 py-1.5 flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                  >
+                    <StudentAvatar
+                      avatarId={avatarId}
+                      className="w-9 h-9 rounded-[2px] border border-[#fff4e4]/25 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-display-condensed font-bold text-base uppercase leading-none text-[#fbf2e1] truncate">
+                          {playerName || 'YOU'}
+                        </span>
+                        <span
+                          className={`text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded-[2px] shrink-0 ${
+                            authMode === 'google'
+                              ? 'bg-[#ff5a0a]/20 text-[#ff5a0a]'
+                              : 'bg-[#fff4e4]/10 text-[#fbf2e1]/60'
+                          }`}
+                        >
+                          {authMode === 'google' ? 'GOOGLE' : 'GUEST'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#ff5a0a] font-semibold tabular-nums mt-0.5">
+                        {wins} {wins === 1 ? 'win' : 'wins'} · {rankInfo.label}
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* Tablet Account Button */}
+                  <button
+                    type="button"
+                    onClick={onSwitchLoginMode}
+                    className={`px-3 py-2 rounded-[2px] text-xs font-bold uppercase tracking-wider border cursor-pointer transition-colors ${
+                      authMode === 'google'
+                        ? 'border-[#ff5a0a]/50 bg-[#ff5a0a]/15 text-[#ff5a0a] hover:bg-[#ff5a0a]/25'
+                        : 'border-[#fff4e4]/20 bg-[#090706] text-[#fbf2e1]/85 hover:text-[#fbf2e1]'
+                    }`}
+                  >
+                    {authMode === 'google' ? 'Account' : 'Sign In'}
+                  </button>
+
+                  {/* Tablet Sound Toggle */}
+                  <button
+                    type="button"
+                    onClick={onToggleSound}
+                    aria-label={soundMuted ? 'Unmute audio' : 'Mute audio'}
+                    className="w-9 h-9 bb-panel bb-panel-hover flex items-center justify-center text-[#fbf2e1] transition-colors cursor-pointer"
                   >
                     {soundMuted ? (
                       <VolumeX className="w-4 h-4 text-[#fbf2e1]/60" />
@@ -348,188 +519,451 @@ export function HomeMenu({
                       <Volume2 className="w-4 h-4 text-[#ff5a0a]" />
                     )}
                   </button>
-                </div>
 
-                {/* Quiet inline navigation links matching screenshot */}
-                <div className="flex items-center justify-end gap-3 pt-0.5 pr-1 text-[11px] sm:text-xs text-[#fbf2e1]/80 menu-item-shadow whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => setSubPanel('drawer')}
-                    className="hover:text-[#fbf2e1] underline-offset-4 hover:underline cursor-pointer"
-                  >
-                    Drawer
-                  </button>
+                  {/* Tablet Settings Button */}
                   <button
                     type="button"
                     onClick={() => setSubPanel('settings')}
-                    className="hover:text-[#fbf2e1] underline-offset-4 hover:underline cursor-pointer"
+                    className="bb-panel bb-panel-hover px-3 py-2 text-xs font-display-condensed font-bold uppercase tracking-wider text-[#fbf2e1] cursor-pointer"
                   >
-                    Rules
+                    SETTINGS
                   </button>
+                </div>
+              </header>
+
+              {/* Tablet 2-Column Console Dashboard */}
+              <div className="pointer-events-auto w-full grid grid-cols-[1fr_260px] gap-4 pb-2">
+                {/* Left Column: Game Modes */}
+                <section aria-label="Game modes" className="flex flex-col gap-2.5">
                   <button
                     type="button"
-                    onClick={onSwitchLoginMode}
-                    className={`underline-offset-4 hover:underline cursor-pointer ${
-                      authMode === 'guest'
-                        ? 'text-[#ff5a0a] font-semibold hover:text-[#fbf2e1]'
-                        : 'hover:text-[#fbf2e1]'
+                    data-start="true"
+                    onClick={() => onStartLocal()}
+                    className="group w-full bb-panel bb-panel-hover px-4 py-3.5 flex items-center justify-between text-left transition-colors cursor-pointer active:scale-[0.99]"
+                  >
+                    <span className="font-display-condensed font-bold text-2xl uppercase tracking-wider text-[#fbf2e1]">
+                      PASS &amp; PLAY
+                    </span>
+                    <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#ff5a0a]">
+                      2P DESK · OFFLINE
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSubPanel('ai')}
+                    className="group w-full bb-panel bb-panel-hover px-4 py-3.5 flex items-center justify-between text-left transition-colors cursor-pointer active:scale-[0.99]"
+                  >
+                    <span className="font-display-condensed font-bold text-2xl uppercase tracking-wider text-[#fbf2e1]">
+                      COMPUTER
+                    </span>
+                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/70 group-hover:text-[#fbf2e1]">
+                      4 TIERS · OFFLINE
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!isOnline}
+                    onClick={() => setSubPanel('friend')}
+                    className={`group w-full bb-panel px-4 py-3.5 flex items-center justify-between text-left transition-colors ${
+                      isOnline
+                        ? 'bb-panel-hover cursor-pointer active:scale-[0.99]'
+                        : 'opacity-55 cursor-not-allowed'
                     }`}
                   >
-                    {authMode === 'guest' ? 'Sign In' : 'Account'}
+                    <span className="font-display-condensed font-bold text-2xl uppercase tracking-wider text-[#fbf2e1]">
+                      FRIENDS
+                    </span>
+                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/60">
+                      {isOnline ? 'ROOM CODE' : 'ONLINE ONLY'}
+                    </span>
                   </button>
-                </div>
-              </div>
-            </header>
 
-            {/* Bottom Architectural Mode Stack + Aosmic Studio Footer */}
-            <div className="pointer-events-auto w-full flex flex-col gap-2.5 pb-0.5">
-              <section
-                aria-label="Game modes"
-                className="w-full max-w-md mx-auto sm:mx-0 flex flex-col gap-2"
-              >
-                <button
-                  type="button"
-                  data-start="true"
-                  onClick={() => onStartLocal()}
-                  className="group w-full bb-panel bb-panel-hover px-4 py-3 flex items-center justify-between text-left transition-colors cursor-pointer active:scale-[0.99]"
-                >
-                  <span className="font-display-condensed font-bold text-xl sm:text-2xl uppercase tracking-wider text-[#fbf2e1]">
-                    PASS &amp; PLAY
-                  </span>
-                  <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#ff5a0a]">
-                    2P DESK
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSubPanel('ai')}
-                  className="group w-full bb-panel bb-panel-hover px-4 py-3 flex items-center justify-between text-left transition-colors cursor-pointer active:scale-[0.99]"
-                >
-                  <span className="font-display-condensed font-bold text-xl sm:text-2xl uppercase tracking-wider text-[#fbf2e1]">
-                    COMPUTER
-                  </span>
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/60 group-hover:text-[#fbf2e1]">
-                    4 TIERS
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSubPanel('friend')}
-                  className="group w-full bb-panel bb-panel-hover px-4 py-3 flex items-center justify-between text-left transition-colors cursor-pointer active:scale-[0.99]"
-                >
-                  <span className="font-display-condensed font-bold text-xl sm:text-2xl uppercase tracking-wider text-[#fbf2e1]">
-                    FRIENDS
-                  </span>
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/60 group-hover:text-[#fbf2e1]">
-                    ROOM CODE
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onStartCasual}
-                  className="group w-full bb-panel bb-panel-hover px-4 py-3 flex items-center justify-between text-left transition-colors cursor-pointer active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-display-condensed font-bold text-xl sm:text-2xl uppercase tracking-wider text-[#fbf2e1]">
-                      ONLINE
-                    </span>
-                    <span className="px-1.5 py-0.5 bg-[#ff5a0a] text-[#120e0b] font-display-condensed font-bold text-[11px] uppercase tracking-wider rounded-[2px]">
-                      QUICK
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/60 group-hover:text-[#fbf2e1]">
-                    MATCHMAKE
-                  </span>
-                </button>
-
-                {/* Bottom 2-Col Square Utility Tiles */}
-                <div className="grid grid-cols-2 gap-2 pt-0.5">
                   <button
                     type="button"
-                    onClick={() => setSubPanel('drawer')}
-                    className="bb-panel bb-panel-hover p-3 text-left flex flex-col justify-between min-h-[68px] transition-colors cursor-pointer"
+                    disabled={!isOnline}
+                    onClick={onStartCasual}
+                    className={`group w-full bb-panel px-4 py-3.5 flex items-center justify-between text-left transition-colors ${
+                      isOnline
+                        ? 'bb-panel-hover cursor-pointer active:scale-[0.99]'
+                        : 'opacity-55 cursor-not-allowed'
+                    }`}
                   >
-                    <div className="flex items-center justify-between text-xs font-bold text-[#ff5a0a] tabular-nums">
-                      <span>{unlockedIds.length} OPEN</span>
-                      <span className="text-[#fbf2e1]/50">
-                        /{DESK_OBJECTS.length}
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-display-condensed font-bold text-2xl uppercase tracking-wider text-[#fbf2e1]">
+                        ONLINE
                       </span>
+                      {isOnline ? (
+                        <span className="px-1.5 py-0.5 bg-[#ff5a0a] text-[#120e0b] font-display-condensed font-bold text-xs uppercase tracking-wider rounded-[2px]">
+                          QUICK
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 bg-[#2a170b] text-[#ff5a0a] border border-[#ff5a0a]/50 font-display-condensed font-bold text-xs uppercase tracking-wider rounded-[2px]">
+                          OFFLINE
+                        </span>
+                      )}
                     </div>
-                    <div className="font-display-condensed font-bold text-lg uppercase tracking-wider text-[#fbf2e1] leading-none mt-2">
-                      BENCH DRAWER
-                    </div>
+                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/60">
+                      {isOnline ? 'MATCHMAKE' : 'NEEDS INTERNET'}
+                    </span>
                   </button>
+                </section>
 
-                  <button
-                    type="button"
-                    onClick={() => setSubPanel('settings')}
-                    className="bb-panel bb-panel-hover p-3 text-left flex flex-col justify-between min-h-[68px] transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#fbf2e1]/80 truncate">
-                      <span
-                        className="w-2.5 h-2.5 rounded-[1px] shrink-0 border border-[#fff4e4]/30"
-                        style={{ backgroundColor: activeThemeMeta.previewColor }}
-                      />
-                      <span className="truncate">{activeThemeMeta.name}</span>
+                {/* Right Column: Tablet Locker & Desk Showcase */}
+                <aside className="flex flex-col gap-2.5">
+                  <div className="bb-panel p-3.5 flex flex-col justify-between flex-1">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#ff5a0a]">
+                          BENCH LOCKER
+                        </span>
+                        <span className="text-xs font-bold text-[#fbf2e1] tabular-nums">
+                          {unlockedIds.length}/{DESK_OBJECTS.length}
+                        </span>
+                      </div>
+                      <div className="font-display-condensed font-bold text-xl uppercase tracking-wide text-[#fbf2e1] mt-1">
+                        {rankInfo.label}
+                      </div>
+                      <div className="mt-2.5 h-1.5 w-full bg-[#2b221c] overflow-hidden">
+                        <div
+                          className="h-full bg-[#ff5a0a] transition-all duration-300"
+                          style={{ width: `${Math.max(8, rankProgressPct)}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="font-display-condensed font-bold text-lg uppercase tracking-wider text-[#fbf2e1] leading-none mt-2">
-                      RULES &amp; DESK
-                    </div>
-                  </button>
-                </div>
-              </section>
 
-              <footer className="w-full pt-2 border-t border-[#fff4e4]/14 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-[#fbf2e1]/75 menu-item-shadow">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="font-display-condensed font-bold uppercase tracking-[0.14em] text-xs text-[#fbf2e1]">
+                    <div className="space-y-2 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setSubPanel('drawer')}
+                        className="w-full py-2.5 px-3 rounded-[2px] bg-[#1a1410] hover:bg-[#251d17] border border-[#fff4e4]/18 text-xs font-bold uppercase tracking-wider text-[#fbf2e1] flex items-center justify-between cursor-pointer"
+                      >
+                        <span>INSPECT DRAWER</span>
+                        <ChevronRight className="w-4 h-4 text-[#ff5a0a]" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSubPanel('settings')}
+                        className="w-full py-2.5 px-3 rounded-[2px] bg-[#1a1410] hover:bg-[#251d17] border border-[#fff4e4]/18 text-xs font-semibold text-[#fbf2e1] flex items-center justify-between cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <span
+                            className="w-2.5 h-2.5 rounded-[1px] shrink-0 border border-[#fff4e4]/30"
+                            style={{ backgroundColor: activeThemeMeta.previewColor }}
+                          />
+                          <span className="truncate">{activeThemeMeta.name}</span>
+                        </span>
+                        <ChevronRight className="w-4 h-4 text-[#ff5a0a]" />
+                      </button>
+                    </div>
+                  </div>
+                </aside>
+              </div>
+
+              {/* Tablet Footer */}
+              <footer className="pointer-events-auto w-full pt-3 border-t border-[#fff4e4]/14 flex items-center justify-between text-xs text-[#fbf2e1]/75 menu-item-shadow">
+                <div className="flex items-center gap-3">
+                  <span className="font-display-condensed font-bold uppercase tracking-[0.14em] text-sm text-[#fbf2e1]">
                     Aosmic Studio
                   </span>
-                  <span className="text-[#fbf2e1]/30" aria-hidden="true">
-                    ·
-                  </span>
+                  <span className="text-[#fbf2e1]/30">·</span>
                   <a
                     href="https://aosmicstudio.vercel.app"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-[#ff5a0a] hover:text-[#fbf2e1] underline-offset-4 hover:underline transition-colors"
+                    className="text-[#ff5a0a] hover:text-[#fbf2e1] underline-offset-4 hover:underline"
                   >
-                    <Globe className="w-3 h-3 shrink-0" aria-hidden="true" />
                     aosmicstudio.vercel.app
                   </a>
-                  <span className="text-[#fbf2e1]/30" aria-hidden="true">
-                    ·
-                  </span>
+                  <span className="text-[#fbf2e1]/30">·</span>
                   <a
                     href="https://instagram.com/i_aosmic"
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label="Aosmic Studio on Instagram i_aosmic"
-                    className="inline-flex items-center gap-1 font-medium text-[#fbf2e1]/85 hover:text-[#ff5a0a] underline-offset-4 hover:underline transition-colors"
+                    className="hover:text-[#ff5a0a] underline-offset-4 hover:underline"
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="w-3 h-3 shrink-0"
-                      aria-hidden="true"
-                    >
-                      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-                    </svg>
                     @i_aosmic
                   </a>
                 </div>
-                <span className="hidden md:inline text-[#fbf2e1]/55">
-                  No 3-in-a-row on placement · Arrows + Enter · V Top View · M Mute
+                <span className="text-[#fbf2e1]/55 text-[11px]">
+                  No 3-in-a-row on placement · Strict line movement
                 </span>
               </footer>
+            </div>
+
+            {/* 3. DESKTOP LANDING DESIGN (>=1024px, lg:flex) */}
+            <div className="hidden lg:flex flex-col justify-between h-full w-full">
+              {/* Desktop Header */}
+              <header className="w-full flex items-start justify-between gap-8 pointer-events-auto">
+                <div className="pt-2">
+                  <BrandLogo />
+                  <p className="mt-1 text-sm font-medium tracking-[0.2em] uppercase text-[#fbf2e1]/75 menu-item-shadow whitespace-nowrap">
+                    Classroom Desk Tactics
+                  </p>
+                </div>
+
+                {/* Right Dossier Card */}
+                <div className="flex flex-col items-end gap-2.5 w-[240px]">
+                  <button
+                    type="button"
+                    onClick={() => setSubPanel('profile')}
+                    className="w-full bb-panel bb-panel-hover p-2.5 flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+                  >
+                    <StudentAvatar
+                      avatarId={avatarId}
+                      className="w-12 h-12 rounded-[2px] border border-[#fff4e4]/25"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-display-condensed font-bold text-lg uppercase leading-none text-[#fbf2e1] truncate">
+                          {playerName || 'YOU'}
+                        </span>
+                        <span
+                          className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-[2px] shrink-0 ${
+                            authMode === 'google'
+                              ? 'bg-[#ff5a0a]/20 text-[#ff5a0a]'
+                              : 'bg-[#fff4e4]/10 text-[#fbf2e1]/60'
+                          }`}
+                        >
+                          {authMode === 'google' ? 'GOOGLE' : 'GUEST'}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-xs leading-tight text-[#fbf2e1]/75 truncate">
+                        {rankInfo.label}
+                      </div>
+                      <div className="text-xs leading-tight text-[#ff5a0a] font-semibold tabular-nums">
+                        {wins} {wins === 1 ? 'win' : 'wins'}
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSubPanel('profile')}
+                    className="w-full bb-panel bb-panel-hover px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+                  >
+                    <span className="font-display-condensed font-bold text-base uppercase tracking-wider text-[#fbf2e1]">
+                      BENCH RANK
+                    </span>
+                    <span className="text-xs font-bold text-[#ff5a0a] tabular-nums">
+                      {unlockedIds.length}/{DESK_OBJECTS.length}
+                    </span>
+                  </button>
+
+                  <div className="w-full flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSubPanel('settings')}
+                      className="flex-1 bb-panel bb-panel-hover px-3 py-2 text-left font-display-condensed font-bold text-base uppercase tracking-wider text-[#fbf2e1] transition-colors cursor-pointer"
+                    >
+                      SETTINGS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleSound}
+                      aria-label={soundMuted ? 'Unmute audio' : 'Mute audio'}
+                      className="bb-panel bb-panel-hover px-3 py-2 flex items-center justify-center text-[#fbf2e1] transition-colors cursor-pointer"
+                    >
+                      {soundMuted ? (
+                        <VolumeX className="w-4 h-4 text-[#fbf2e1]/60" />
+                      ) : (
+                        <Volume2 className="w-4 h-4 text-[#ff5a0a]" />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Desktop In-App Install Button */}
+                  <PWAInstallButton variant="full" />
+
+                  <div className="flex items-center justify-end gap-3 pt-0.5 pr-1 text-xs text-[#fbf2e1]/80 menu-item-shadow whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => setSubPanel('drawer')}
+                      className="hover:text-[#fbf2e1] underline-offset-4 hover:underline cursor-pointer"
+                    >
+                      Drawer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSubPanel('settings')}
+                      className="hover:text-[#fbf2e1] underline-offset-4 hover:underline cursor-pointer"
+                    >
+                      Rules
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onSwitchLoginMode}
+                      className={`underline-offset-4 hover:underline cursor-pointer ${
+                        authMode === 'guest'
+                          ? 'text-[#ff5a0a] font-semibold hover:text-[#fbf2e1]'
+                          : 'hover:text-[#fbf2e1]'
+                      }`}
+                    >
+                      {authMode === 'guest' ? 'Sign In' : 'Account'}
+                    </button>
+                  </div>
+                </div>
+              </header>
+
+              {/* Desktop Bottom Mode Stack */}
+              <div className="pointer-events-auto w-full flex flex-col gap-2.5 pb-0.5">
+                <section aria-label="Game modes" className="w-full max-w-md flex flex-col gap-2">
+                  <button
+                    type="button"
+                    data-start="true"
+                    onClick={() => onStartLocal()}
+                    className="group w-full bb-panel bb-panel-hover px-4 py-3 flex items-center justify-between text-left transition-colors cursor-pointer active:scale-[0.99]"
+                  >
+                    <span className="font-display-condensed font-bold text-2xl uppercase tracking-wider text-[#fbf2e1]">
+                      PASS &amp; PLAY
+                    </span>
+                    <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#ff5a0a]">
+                      2P DESK · OFFLINE
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSubPanel('ai')}
+                    className="group w-full bb-panel bb-panel-hover px-4 py-3 flex items-center justify-between text-left transition-colors cursor-pointer active:scale-[0.99]"
+                  >
+                    <span className="font-display-condensed font-bold text-2xl uppercase tracking-wider text-[#fbf2e1]">
+                      COMPUTER
+                    </span>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/70 group-hover:text-[#fbf2e1]">
+                      4 TIERS · OFFLINE
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!isOnline}
+                    onClick={() => setSubPanel('friend')}
+                    className={`group w-full bb-panel px-4 py-3 flex items-center justify-between text-left transition-colors ${
+                      isOnline
+                        ? 'bb-panel-hover cursor-pointer active:scale-[0.99]'
+                        : 'opacity-55 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="font-display-condensed font-bold text-2xl uppercase tracking-wider text-[#fbf2e1]">
+                      FRIENDS
+                    </span>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/60">
+                      {isOnline ? 'ROOM CODE' : 'ONLINE ONLY'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!isOnline}
+                    onClick={onStartCasual}
+                    className={`group w-full bb-panel px-4 py-3 flex items-center justify-between text-left transition-colors ${
+                      isOnline
+                        ? 'bb-panel-hover cursor-pointer active:scale-[0.99]'
+                        : 'opacity-55 cursor-not-allowed'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-display-condensed font-bold text-2xl uppercase tracking-wider text-[#fbf2e1]">
+                        ONLINE
+                      </span>
+                      {isOnline ? (
+                        <span className="px-1.5 py-0.5 bg-[#ff5a0a] text-[#120e0b] font-display-condensed font-bold text-[11px] uppercase tracking-wider rounded-[2px]">
+                          QUICK
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 bg-[#2a170b] text-[#ff5a0a] border border-[#ff5a0a]/50 font-display-condensed font-bold text-[11px] uppercase tracking-wider rounded-[2px]">
+                          OFFLINE
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#fbf2e1]/60">
+                      {isOnline ? 'MATCHMAKE' : 'NEEDS INTERNET'}
+                    </span>
+                  </button>
+
+                  {/* 2-Col Utility Tiles */}
+                  <div className="grid grid-cols-2 gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setSubPanel('drawer')}
+                      className="bb-panel bb-panel-hover p-3 text-left flex flex-col justify-between min-h-[68px] transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between text-xs font-bold text-[#ff5a0a] tabular-nums">
+                        <span>{unlockedIds.length} OPEN</span>
+                        <span className="text-[#fbf2e1]/50">/{DESK_OBJECTS.length}</span>
+                      </div>
+                      <div className="font-display-condensed font-bold text-lg uppercase tracking-wider text-[#fbf2e1] leading-none mt-2">
+                        BENCH DRAWER
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSubPanel('settings')}
+                      className="bb-panel bb-panel-hover p-3 text-left flex flex-col justify-between min-h-[68px] transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#fbf2e1]/80 truncate">
+                        <span
+                          className="w-2.5 h-2.5 rounded-[1px] shrink-0 border border-[#fff4e4]/30"
+                          style={{ backgroundColor: activeThemeMeta.previewColor }}
+                        />
+                        <span className="truncate">{activeThemeMeta.name}</span>
+                      </div>
+                      <div className="font-display-condensed font-bold text-lg uppercase tracking-wider text-[#fbf2e1] leading-none mt-2">
+                        RULES &amp; DESK
+                      </div>
+                    </button>
+                  </div>
+                </section>
+
+                <footer className="w-full pt-2 border-t border-[#fff4e4]/14 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-[#fbf2e1]/75 menu-item-shadow">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-display-condensed font-bold uppercase tracking-[0.14em] text-xs text-[#fbf2e1]">
+                      Aosmic Studio
+                    </span>
+                    <span className="text-[#fbf2e1]/30" aria-hidden="true">·</span>
+                    <a
+                      href="https://aosmicstudio.vercel.app"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-[#ff5a0a] hover:text-[#fbf2e1] underline-offset-4 hover:underline transition-colors"
+                    >
+                      <Globe className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      aosmicstudio.vercel.app
+                    </a>
+                    <span className="text-[#fbf2e1]/30" aria-hidden="true">·</span>
+                    <a
+                      href="https://instagram.com/i_aosmic"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Aosmic Studio on Instagram i_aosmic"
+                      className="inline-flex items-center gap-1 font-medium text-[#fbf2e1]/85 hover:text-[#ff5a0a] underline-offset-4 hover:underline transition-colors"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="w-3 h-3 shrink-0"
+                        aria-hidden="true"
+                      >
+                        <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                        <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                      </svg>
+                      @i_aosmic
+                    </a>
+                  </div>
+                  <span className="hidden md:inline text-[#fbf2e1]/55">
+                    No 3-in-a-row on placement · Arrows + Enter · V Top View · M Mute
+                  </span>
+                </footer>
+              </div>
             </div>
           </div>
         ) : (
@@ -697,9 +1131,19 @@ export function HomeMenu({
                     {authError && (
                       <div
                         role="alert"
-                        className="px-3 py-2 rounded-[2px] bg-[#2a120d] border border-[#ff5a0a]/65 text-xs text-[#ffd6c2]"
+                        className="px-3 py-2 rounded-[2px] bg-[#2a120d] border border-[#ff5a0a]/65 text-xs text-[#ffd6c2] space-y-2"
                       >
-                        {authError}
+                        <p className="leading-relaxed break-words">{authError}</p>
+                        {showRedirectFallback && onGoogleRedirectLogin && isOnline && (
+                          <button
+                            type="button"
+                            disabled={authBusy}
+                            onClick={onGoogleRedirectLogin}
+                            className="px-3 py-1.5 rounded-[2px] bg-[#ff5a0a] hover:bg-[#ff722e] disabled:opacity-60 text-[#120e0b] font-display-condensed font-bold text-xs uppercase tracking-wider cursor-pointer"
+                          >
+                            Use Full-Page Google Sign-In
+                          </button>
+                        )}
                       </div>
                     )}
 
@@ -719,15 +1163,21 @@ export function HomeMenu({
                     ) : (
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-0.5">
                         <p className="text-xs text-[#fbf2e1]/70 leading-relaxed">
-                          Sign in with Google to back up your wins and carry unlocks across devices.
+                          {isOnline
+                            ? 'Sign in with Google to back up your wins and carry unlocks across devices.'
+                            : 'Offline mode active. Reconnect to the internet to sign in with Google.'}
                         </p>
                         <button
                           type="button"
-                          disabled={authBusy}
+                          disabled={authBusy || !isOnline}
                           onClick={onGoogleLogin}
                           className="shrink-0 px-3.5 py-2 rounded-[2px] bg-[#ff5a0a] hover:bg-[#ff722e] disabled:opacity-60 text-[#120e0b] font-display-condensed font-extrabold text-sm uppercase tracking-wider cursor-pointer"
                         >
-                          {authBusy ? 'Signing In...' : 'Sign In with Google'}
+                          {!isOnline
+                            ? 'Offline'
+                            : authBusy
+                              ? 'Signing In...'
+                              : 'Sign In with Google'}
                         </button>
                       </div>
                     )}
@@ -954,98 +1404,90 @@ export function HomeMenu({
                 </div>
               )}
 
-              {/* COMPUTER SETUP VIEW (matches Screenshot_20261209_232757) */}
+              {/* COMPUTER SETUP VIEW */}
               {activeSubScreen === 'ai' && (
-                <div className="flex-1 flex flex-col justify-between gap-4">
-                  <div className="flex flex-col gap-2">
-                    <div className="text-xs font-semibold text-[#fbf2e1]/75 mb-1">
-                      Mode
+                <div className="flex-1 flex flex-col justify-between gap-5">
+                  <div className="flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#fbf2e1]/75">
+                        Choose AI Classmate
+                      </span>
+                      <span className="text-[11px] font-bold text-[#ff5a0a] uppercase tracking-wider">
+                        100% Offline Ready
+                      </span>
                     </div>
-                    {COMPUTER_MODES.map((m) => {
-                      const active = aiMode === m.id;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => setAiMode(m.id)}
-                          className={`w-full p-3.5 rounded-[2px] border flex items-start gap-3 text-left transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-[#fbf2e1] border-[#fbf2e1] text-[#120e0b]'
-                              : 'bg-[#0e0b09]/85 border-[#fff4e4]/17 text-[#fbf2e1] hover:border-[#fff4e4]/45'
-                          }`}
-                        >
-                          <span
-                            className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                              active
-                                ? 'border-[#120e0b]'
-                                : 'border-[#fbf2e1]/45'
-                            }`}
-                          >
-                            {active && (
-                              <span className="w-2.5 h-2.5 rounded-full bg-[#ff5a0a]" />
-                            )}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="font-display-condensed font-extrabold text-lg uppercase leading-none">
-                              {m.title}
-                            </div>
-                            <div
-                              className={`text-xs mt-1 leading-snug ${
-                                active
-                                  ? 'text-[#120e0b]/80'
-                                  : 'text-[#fbf2e1]/70'
-                              }`}
-                            >
-                              {m.desc}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
 
-                  <div>
-                    <div className="text-xs font-semibold text-[#fbf2e1]/75 mb-2">
-                      Level
-                    </div>
-                    <div className="grid grid-cols-4 border border-[#fff4e4]/17 divide-x divide-[#fff4e4]/17">
-                      {(
-                        [
-                          { id: 'easy', label: 'Easy' },
-                          { id: 'medium', label: 'Medium' },
-                          { id: 'hard', label: 'Hard' },
-                          { id: 'topper', label: 'Topper' },
-                        ] as const
-                      ).map((lvl) => {
-                        const active = aiLevel === lvl.id;
+                    <div className="space-y-2">
+                      {AI_DIFFICULTIES.map((diff) => {
+                        const active = aiLevel === diff.id;
                         return (
                           <button
-                            key={lvl.id}
+                            key={diff.id}
                             type="button"
-                            onClick={() => setAiLevel(lvl.id)}
-                            className={`py-2.5 text-center text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                            onClick={() => setAiLevel(diff.id)}
+                            className={`w-full p-3.5 rounded-[2px] border flex items-start gap-3.5 text-left transition-colors cursor-pointer ${
                               active
-                                ? 'bg-[#fbf2e1] text-[#120e0b] font-bold'
-                                : 'bg-[#0e0b09]/85 text-[#fbf2e1]/75 hover:text-[#fbf2e1]'
+                                ? 'bg-[#fbf2e1] border-[#fbf2e1] text-[#120e0b]'
+                                : 'bg-[#0e0b09]/85 border-[#fff4e4]/17 text-[#fbf2e1] hover:border-[#fff4e4]/45'
                             }`}
                           >
-                            {lvl.label}
+                            <span
+                              className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                active
+                                  ? 'border-[#120e0b]'
+                                  : 'border-[#fbf2e1]/45'
+                              }`}
+                            >
+                              {active && (
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#ff5a0a]" />
+                              )}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <div className="font-display-condensed font-extrabold text-xl uppercase leading-none">
+                                  {diff.name}
+                                </div>
+                                <span
+                                  className={`text-[10px] font-bold uppercase tracking-wider ${
+                                    active ? 'text-[#ff5a0a]' : 'text-[#fbf2e1]/60'
+                                  }`}
+                                >
+                                  {diff.tagline}
+                                </span>
+                              </div>
+                              <p
+                                className={`text-xs mt-1 leading-snug ${
+                                  active ? 'text-[#120e0b]/80' : 'text-[#fbf2e1]/70'
+                                }`}
+                              >
+                                {diff.description}
+                              </p>
+                            </div>
                           </button>
                         );
                       })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="p-3 rounded-[2px] bg-[#140e0a] border border-[#fff4e4]/14 text-xs text-[#fbf2e1]/75 mb-3 flex items-center justify-between">
+                      <span>Rules: <strong>Classic Drawn Lines</strong></span>
+                      <span className="text-[#ff5a0a] font-semibold">1 connects to 2, 4 &amp; 5</span>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => {
-                        const modeSpec =
-                          COMPUTER_MODES.find((m) => m.id === aiMode) ??
-                          COMPUTER_MODES[0];
-                        const nextRules = modeSpec.buildRules(rulesConfig);
-                        onUpdateRules(nextRules);
-                        onStartAi(aiLevel, nextRules);
+                        onStartAi(aiLevel, {
+                          ...rulesConfig,
+                          adjacency: 'lines',
+                          noWinOnPlacement: true,
+                          vanishingMarks: false,
+                          shiftingBoard: false,
+                          maxTurns: 50,
+                        });
                       }}
-                      className="mt-4 w-full py-3.5 px-4 rounded-[2px] bg-[#ff5a0a] hover:bg-[#ff6d24] text-[#120e0b] font-display-condensed font-extrabold text-xl uppercase tracking-wider cursor-pointer transition-colors"
+                      className="w-full py-3.5 px-4 rounded-[2px] bg-[#ff5a0a] hover:bg-[#ff6d24] text-[#120e0b] font-display-condensed font-extrabold text-xl uppercase tracking-wider cursor-pointer transition-colors"
                     >
                       PICK AN OBJECT
                     </button>
@@ -1202,109 +1644,44 @@ export function HomeMenu({
                     </div>
                   </div>
 
-                  {/* Rule Mechanics */}
-                  <div className="bb-panel p-4 flex flex-col gap-3">
-                    <div className="text-xs font-semibold uppercase tracking-wider text-[#fbf2e1]/75">
-                      Board Rules
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 text-sm">
-                      <span className="text-[#fbf2e1]/85">Move Lines</span>
-                      <div className="flex border border-[#fff4e4]/20 divide-x divide-[#fff4e4]/20">
-                        {(
-                          [
-                            { id: 'lines', label: 'Board Lines' },
-                            { id: 'orthogonal', label: 'Ortho' },
-                            { id: 'all', label: 'All 8' },
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() =>
-                              onUpdateRules({
-                                ...rulesConfig,
-                                adjacency: opt.id,
-                              })
-                            }
-                            className={`px-2.5 py-1 text-xs font-semibold cursor-pointer ${
-                              rulesConfig.adjacency === opt.id
-                                ? 'bg-[#fbf2e1] text-[#120e0b]'
-                                : 'bg-[#090706] text-[#fbf2e1]/75'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <label className="flex items-center justify-between gap-2 text-sm cursor-pointer">
-                      <span className="text-[#fbf2e1]/85">
-                        No 3-in-a-Row on Placement
+                  {/* Official Rules Card */}
+                  <div className="bb-panel p-4 flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#fbf2e1]/75">
+                        Move Tic Tac Rules
                       </span>
-                      <input
-                        type="checkbox"
-                        checked={rulesConfig.noWinOnPlacement}
-                        onChange={(e) =>
-                          onUpdateRules({
-                            ...rulesConfig,
-                            noWinOnPlacement: e.target.checked,
-                          })
-                        }
-                        className="w-4 h-4 accent-[#ff5a0a]"
-                      />
-                    </label>
-
-                    <label className="flex items-center justify-between gap-2 text-sm cursor-pointer">
-                      <span className="text-[#fbf2e1]/85">Vanishing Marks</span>
-                      <input
-                        type="checkbox"
-                        checked={rulesConfig.vanishingMarks}
-                        onChange={(e) =>
-                          onUpdateRules({
-                            ...rulesConfig,
-                            vanishingMarks: e.target.checked,
-                          })
-                        }
-                        className="w-4 h-4 accent-[#ff5a0a]"
-                      />
-                    </label>
-
-                    <label className="flex items-center justify-between gap-2 text-sm cursor-pointer">
-                      <span className="text-[#fbf2e1]/85">
-                        Shifting Board (every 4 turns)
+                      <span className="text-[10px] font-bold text-[#ff5a0a] uppercase tracking-wider">
+                        Official
                       </span>
-                      <input
-                        type="checkbox"
-                        checked={rulesConfig.shiftingBoard}
-                        onChange={(e) =>
-                          onUpdateRules({
-                            ...rulesConfig,
-                            shiftingBoard: e.target.checked,
-                          })
-                        }
-                        className="w-4 h-4 accent-[#ff5a0a]"
-                      />
-                    </label>
+                    </div>
+                    <div className="text-xs text-[#fbf2e1]/80 space-y-2 leading-relaxed">
+                      <p>
+                        <strong>1. Placement Phase:</strong> Each player places 3 marks on the desk. You cannot connect 3 in a row during placement.
+                      </p>
+                      <p>
+                        <strong>2. Sliding Phase:</strong> After 6 marks are down, take turns sliding one mark to an adjacent empty spot along the drawn desk lines.
+                      </p>
+                      <p>
+                        <strong>3. Line Connections:</strong> Corner marks (1, 3, 7, 9) connect to adjacent sides and diagonally to center Node 5.
+                      </p>
+                    </div>
+                  </div>
 
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-[#fbf2e1]/85">Turn Cap</span>
-                      <select
-                        value={rulesConfig.maxTurns}
-                        onChange={(e) =>
-                          onUpdateRules({
-                            ...rulesConfig,
-                            maxTurns: Number(e.target.value),
-                          })
-                        }
-                        aria-label="Turn cap"
-                        className="px-2.5 py-1 rounded-[2px] bg-[#090706] border border-[#fff4e4]/20 text-xs text-[#fbf2e1]"
-                      >
-                        <option value={30}>30 turns</option>
-                        <option value={50}>50 turns</option>
-                        <option value={80}>80 turns</option>
-                      </select>
+                  {/* Install Web App Card */}
+                  <div className="bb-panel p-4 flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#fbf2e1]/75">
+                        Download &amp; Play Offline
+                      </span>
+                      <span className="text-[10px] font-bold text-[#ff5a0a] uppercase tracking-wider">
+                        PWA
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#fbf2e1]/70 leading-relaxed">
+                      Install Move Tic Tac directly from Chrome or your browser to play Pass &amp; Play and Computer AI without an internet connection.
+                    </p>
+                    <div className="pt-1">
+                      <PWAInstallButton variant="full" />
                     </div>
                   </div>
 
