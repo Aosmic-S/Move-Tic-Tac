@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Check,
@@ -5,10 +6,12 @@ import {
   ChevronRight,
   Clock,
   Lock,
+  MessageSquare,
 } from 'lucide-react';
 import { DESK_OBJECTS } from '../../shared';
-import type { DeskObjectId, PlayerId } from '../../shared';
+import type { ChatMessage, DeskObjectId, PlayerId } from '../../shared';
 import { ObjectTurntableCanvas } from '../three/ObjectTurntableCanvas';
+import { MatchChatPanel } from './MatchChatPanel';
 
 interface ObjectSelectScreenProps {
   activeSlot: PlayerId;
@@ -21,6 +24,11 @@ interface ObjectSelectScreenProps {
   unlockedIds: DeskObjectId[];
   secondsLeft: number;
   reducedMotion: boolean;
+  isOnline?: boolean;
+  chatMessages?: ChatMessage[];
+  chatSending?: boolean;
+  chatError?: string | null;
+  onSendChat?: (text: string) => void;
   onSelectPreview: (objectId: DeskObjectId) => void;
   onLockIn: () => void;
   onCancel: () => void;
@@ -37,10 +45,28 @@ export function ObjectSelectScreen({
   unlockedIds,
   secondsLeft,
   reducedMotion,
+  isOnline = false,
+  chatMessages = [],
+  chatSending = false,
+  chatError = null,
+  onSendChat,
   onSelectPreview,
   onLockIn,
   onCancel,
 }: ObjectSelectScreenProps) {
+  const [chatOpen, setChatOpen] = useState(false);
+  const [seenCount, setSeenCount] = useState(chatMessages.length);
+
+  useEffect(() => {
+    if (chatOpen) {
+      setSeenCount(chatMessages.length);
+    }
+  }, [chatOpen, chatMessages.length]);
+
+  const unreadCount = chatOpen
+    ? 0
+    : chatMessages.slice(seenCount).filter((m) => m.senderSlot !== activeSlot)
+        .length;
   const activeMeta =
     DESK_OBJECTS.find((o) => o.id === selectedObject) ?? DESK_OBJECTS[0];
   const oppMeta = opponentHovered
@@ -115,6 +141,36 @@ export function ObjectSelectScreen({
                     : 'Choosing...'}
               </div>
             </div>
+
+            {isOnline && onSendChat && (
+              <button
+                type="button"
+                onClick={() => setChatOpen((v) => !v)}
+                aria-expanded={chatOpen}
+                aria-label={
+                  unreadCount > 0
+                    ? `Toggle room chat, ${unreadCount} unread`
+                    : 'Toggle room chat'
+                }
+                className={`px-2.5 py-2 rounded-[2px] border flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                  chatOpen
+                    ? 'bg-[#fbf2e1] text-[#120e0b] border-[#fbf2e1]'
+                    : 'bb-panel bb-panel-hover text-[#fbf2e1]'
+                }`}
+              >
+                <MessageSquare
+                  className={`w-4 h-4 ${
+                    chatOpen ? 'text-[#120e0b]' : 'text-[#ff5a0a]'
+                  }`}
+                />
+                <span className="hidden sm:inline">Chat</span>
+                {unreadCount > 0 && (
+                  <span className="text-[#ff5a0a] tabular-nums">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             <div
               className={`px-3 py-1.5 rounded-[2px] border flex items-center gap-1.5 font-display-condensed font-bold text-xl tabular-nums ${
@@ -271,6 +327,22 @@ export function ObjectSelectScreen({
           </button>
         </section>
       </div>
+
+      {isOnline && onSendChat && chatOpen && (
+        <div className="pointer-events-none fixed bottom-4 right-3 sm:right-6 z-40">
+          <MatchChatPanel
+            open={chatOpen}
+            messages={chatMessages}
+            localSlot={activeSlot}
+            opponentName={opponentName}
+            sending={chatSending}
+            error={chatError}
+            reducedMotion={reducedMotion}
+            onClose={() => setChatOpen(false)}
+            onSend={onSendChat}
+          />
+        </div>
+      )}
     </motion.div>
   );
 }

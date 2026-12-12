@@ -10,6 +10,7 @@ import {
   TURN_TIMER_SECONDS,
 } from '../shared';
 import type {
+  ChatMessage,
   DeskObjectId,
   GameState,
   MoveIntent,
@@ -22,6 +23,9 @@ import type {
 } from '../shared';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const MAX_CHAT_HISTORY = 50;
+const MAX_CHAT_TEXT_LENGTH = 200;
+const CHAT_MIN_INTERVAL_MS = 250;
 
 interface InternalPlayer {
   slot: PlayerId;
@@ -33,6 +37,7 @@ interface InternalPlayer {
   lockedObject: DeskObjectId | null;
   unlockedObjects: DeskObjectId[];
   disconnectDeadlineMs: number | null;
+  lastChatAtMs: number;
 }
 
 interface InternalRoom {
@@ -46,6 +51,7 @@ interface InternalRoom {
   gameState: GameState | null;
   lastShift: ShiftEvent | null;
   rematchVotes: Set<PlayerId>;
+  chatHistory: ChatMessage[];
 }
 
 interface CasualQueueItem {
@@ -117,6 +123,7 @@ export class RoomManager {
       gameState: room.gameState,
       lastShift: room.lastShift,
       rematchVotes: [...room.rematchVotes],
+      chatHistory: [...room.chatHistory],
     };
   }
 
@@ -170,6 +177,7 @@ export class RoomManager {
           lockedObject: null,
           unlockedObjects: this.sanitizeUnlocked(unlockedObjects),
           disconnectDeadlineMs: null,
+          lastChatAtMs: 0,
         },
         P2: null,
       },
@@ -178,6 +186,7 @@ export class RoomManager {
       gameState: null,
       lastShift: null,
       rematchVotes: new Set(),
+      chatHistory: [],
     };
 
     this.rooms.set(code, room);
@@ -252,6 +261,7 @@ export class RoomManager {
       lockedObject: null,
       unlockedObjects: this.sanitizeUnlocked(unlockedObjects),
       disconnectDeadlineMs: null,
+      lastChatAtMs: 0,
     };
     this.socketIndex.set(socketId, { roomCode: code, slot: 'P2' });
 
@@ -511,6 +521,57 @@ export class RoomManager {
     }
 
     return this.getSnapshot(room.code);
+  }
+
+  public addChatMessage(
+    socketId: string,
+    rawText: string,
+  ):
+    | { ok: true; roomCode: string; message: ChatMessage }
+    | { ok: false; error: string } {
+    const mem = this.socketIndex.get(socketId);
+    if (!mem) {
+      return { ok: false, error: 'Join an online room before sending chat messages.' };
+    }
+    const room = this.rooms.get(mem.roomCode);
+    if (!room) {
+      return { ok: false, error: 'Room no longer exists.' };
+    }
+    const player = room.players[mem.slot];
+    if (!player) {
+      return { ok: false, error: 'Player slot missing.' };
+    }
+
+    const cleaned =
+      typeof rawText === 'string'
+        ? rawText.replace(/\s+/g, ' ').trim().slice(0, MAX_CHAT_TEXT_LENGTH)
+        : '';
+    if (!cleaned) {
+      return { ok: false, error: 'Cannot send an empty message.' };
+    }
+
+    const nowMs = this.now();
+    if (
+      player.lastChatAtMs > 0 &&
+      nowMs - player.lastChatAtMs < CHAT_MIN_INTERVAL_MS
+    ) {
+      return { ok: false, error: 'Sending messages too quickly. Wait a moment.' };
+    }
+    player.lastChatAtMs = nowMs;
+
+    const message: ChatMessage = {
+      id: crypto.randomUUID(),
+      senderSlot: player.slot,
+      senderName: player.name,
+      text: cleaned,
+      createdAtMs: nowMs,
+    };
+    room.chatHistory.push(message);
+    if (room.chatHistory.length > MAX_CHAT_HISTORY) {
+      room.chatHistory.splice(0, room.chatHistory.length - MAX_CHAT_HISTORY);
+    }
+
+    return { ok: true, roomCode: room.code, message };
   }
 
   public handleDisconnect(socketId: string): {

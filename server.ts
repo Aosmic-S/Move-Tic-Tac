@@ -254,6 +254,16 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('chat:send', ({ text }, ack) => {
+    const res = roomManager.addChatMessage(socket.id, text);
+    if (!res.ok) {
+      ack?.(res);
+      return;
+    }
+    ack?.({ ok: true, message: res.message });
+    io.to(res.roomCode).emit('chat:message', res.message);
+  });
+
   socket.on('room:leave', () => {
     const mem = roomManager.getSocketMembership(socket.id);
     const left = roomManager.leaveCurrentRoom(socket.id);

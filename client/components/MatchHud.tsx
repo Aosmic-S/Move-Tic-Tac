@@ -6,6 +6,7 @@ import {
   Handshake,
   LayoutGrid,
   LogOut,
+  MessageSquare,
   Palette,
   RotateCcw,
   SkipForward,
@@ -21,10 +22,12 @@ import {
 } from '../../shared';
 import type {
   BoardThemeId,
+  ChatMessage,
   DeskObjectId,
   GameState,
   PlayerId,
 } from '../../shared';
+import { MatchChatPanel } from './MatchChatPanel';
 
 interface MatchHudProps {
   gameState: GameState;
@@ -46,6 +49,10 @@ interface MatchHudProps {
   announcement: string;
   blockedNotice?: string | null;
   reducedMotion?: boolean;
+  chatMessages?: ChatMessage[];
+  chatSending?: boolean;
+  chatError?: string | null;
+  onSendChat?: (text: string) => void;
   onChangeTheme: (theme: BoardThemeId) => void;
   onToggleCamera: () => void;
   onToggleSound: () => void;
@@ -74,6 +81,10 @@ export function MatchHud({
   announcement,
   blockedNotice = null,
   reducedMotion = false,
+  chatMessages = [],
+  chatSending = false,
+  chatError = null,
+  onSendChat,
   onChangeTheme,
   onToggleCamera,
   onToggleSound,
@@ -83,12 +94,29 @@ export function MatchHud({
 }: MatchHudProps) {
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [inspectingBoard, setInspectingBoard] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [seenCount, setSeenCount] = useState(chatMessages.length);
 
   useEffect(() => {
     if (gameState.status === 'playing') {
       setInspectingBoard(false);
     }
   }, [gameState.status, gameState.turnCount]);
+
+  useEffect(() => {
+    if (chatOpen) {
+      setSeenCount(chatMessages.length);
+    }
+  }, [chatOpen, chatMessages.length]);
+
+  const unreadCount = chatOpen
+    ? 0
+    : chatMessages
+        .slice(seenCount)
+        .filter((m) => localSlot === null || m.senderSlot !== localSlot).length;
+
+  const opponentDisplayName =
+    localSlot === 'P2' ? p1Name : p2Name;
 
   const phase = getTurnPhase(gameState);
   const activeName = gameState.currentPlayer === 'P1' ? p1Name : p2Name;
@@ -259,6 +287,22 @@ export function MatchHud({
 
       {/* Bottom Compact Action Dock */}
       <footer className="flex flex-col items-center gap-2">
+        {isOnline && onSendChat && (
+          <div className="md:fixed md:bottom-16 md:right-6 md:z-30">
+            <MatchChatPanel
+              open={chatOpen}
+              messages={chatMessages}
+              localSlot={localSlot}
+              opponentName={opponentDisplayName}
+              sending={chatSending}
+              error={chatError}
+              reducedMotion={reducedMotion}
+              onClose={() => setChatOpen(false)}
+              onSend={onSendChat}
+            />
+          </div>
+        )}
+
         <AnimatePresence>
           {themePickerOpen && (
             <motion.div
@@ -301,6 +345,27 @@ export function MatchHud({
               {outcomeTitle} · {scoreReadout}
             </span>
             <div className="flex items-center gap-1.5">
+              {isOnline && onSendChat && (
+                <button
+                  type="button"
+                  onClick={() => setChatOpen((v) => !v)}
+                  aria-expanded={chatOpen}
+                  aria-label="Toggle room chat"
+                  className={`px-2.5 py-1.5 rounded-[2px] border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    chatOpen
+                      ? 'bg-[#fbf2e1] border-[#fbf2e1] text-[#120e0b]'
+                      : 'bg-[#1b1511] hover:bg-[#271e18] border-[#fff4e4]/20 text-[#fbf2e1]'
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>Chat</span>
+                  {unreadCount > 0 && (
+                    <span className="text-[#ff5a0a] tabular-nums">
+                      ({unreadCount})
+                    </span>
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setInspectingBoard(false)}
@@ -334,6 +399,7 @@ export function MatchHud({
               tabIndex={-1}
               onClick={(e) => {
                 e.currentTarget.blur();
+                setChatOpen(false);
                 setThemePickerOpen((v) => !v);
               }}
               aria-label="Switch desk theme"
@@ -387,6 +453,42 @@ export function MatchHud({
                 {soundMuted ? 'Muted' : 'Sound'}
               </span>
             </button>
+
+            {isOnline && onSendChat && (
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setThemePickerOpen(false);
+                  setChatOpen((v) => !v);
+                }}
+                aria-label={
+                  unreadCount > 0
+                    ? `Toggle room chat, ${unreadCount} unread`
+                    : 'Toggle room chat'
+                }
+                aria-expanded={chatOpen}
+                data-testid="match-chat-toggle"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] text-xs font-semibold cursor-pointer ${
+                  chatOpen
+                    ? 'bg-[#fbf2e1] text-[#120e0b]'
+                    : 'text-[#fbf2e1] hover:bg-white/10'
+                }`}
+              >
+                <MessageSquare
+                  className={`w-4 h-4 ${
+                    chatOpen ? 'text-[#120e0b]' : 'text-[#ff5a0a]'
+                  }`}
+                />
+                <span className="hidden sm:inline">Chat</span>
+                {unreadCount > 0 && (
+                  <span className="font-bold text-[#ff5a0a] tabular-nums">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             <button
               type="button"
@@ -587,7 +689,11 @@ export function MatchHud({
                       : 'Rematch'}
                   </button>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div
+                    className={`grid gap-2 ${
+                      isOnline && onSendChat ? 'grid-cols-3' : 'grid-cols-2'
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => setInspectingBoard(true)}
@@ -596,6 +702,22 @@ export function MatchHud({
                       <LayoutGrid className="w-3.5 h-3.5" />
                       View Desk
                     </button>
+                    {isOnline && onSendChat && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInspectingBoard(true);
+                          setChatOpen(true);
+                        }}
+                        className="py-2.5 px-3 rounded-[2px] bg-[#1c1511] hover:bg-[#281e18] border border-[#ff5a0a]/45 text-xs font-bold uppercase tracking-wider text-[#ff5a0a] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        Chat
+                        {unreadCount > 0 && (
+                          <span className="tabular-nums">({unreadCount})</span>
+                        )}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={onExitToMenu}

@@ -23,6 +23,14 @@ export interface RoomPlayerSnapshot {
   disconnectDeadlineMs: number | null;
 }
 
+export interface ChatMessage {
+  id: string;
+  senderSlot: PlayerId;
+  senderName: string;
+  text: string;
+  createdAtMs: number;
+}
+
 export interface RoomSnapshot {
   code: string;
   mode: 'friend' | 'casual';
@@ -34,6 +42,7 @@ export interface RoomSnapshot {
   gameState: GameState | null;
   lastShift: ShiftEvent | null;
   rematchVotes: PlayerId[];
+  chatHistory: ChatMessage[];
 }
 
 export interface ClientToServerEvents {
@@ -80,6 +89,11 @@ export interface ClientToServerEvents {
 
   'game:rematch': () => void;
 
+  'chat:send': (
+    payload: { text: string },
+    ack?: (res: { ok: true; message: ChatMessage } | { ok: false; error: string }) => void,
+  ) => void;
+
   'room:leave': () => void;
 }
 
@@ -91,5 +105,6 @@ export interface ServerToClientEvents {
     sessionToken: string;
     snapshot: RoomSnapshot;
   }) => void;
+  'chat:message': (message: ChatMessage) => void;
   'room:error': (payload: { message: string }) => void;
 }

@@ -17,6 +17,7 @@ import type {
   AiDifficulty,
   BoardThemeId,
   CellIndex,
+  ChatMessage,
   DeskObjectId,
   GameState,
   MoveIntent,
@@ -57,6 +58,7 @@ import {
   mergeGuestWithCloud,
   sanitizeProfileForCloud,
 } from './utils/profileSync';
+import { mergeChatHistory, mergeChatMessage } from './utils/chatUtils';
 import {
   getNewlyUnlockedObjects,
   getUnlockedObjectIds,
@@ -101,6 +103,9 @@ export default function App() {
   const [roomSnapshot, setRoomSnapshot] = useState<RoomSnapshot | null>(null);
   const [onlineSlot, setOnlineSlot] = useState<PlayerId | null>(null);
   const [oppDisconnectSec, setOppDisconnectSec] = useState<number | null>(null);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatSending, setChatSending] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
 
   const socketRef = useRef<GameSocket | null>(null);
   const sessionTokenRef = useRef<string | null>(null);
@@ -505,6 +510,9 @@ export default function App() {
   const handleRoomSnapshot = useCallback(
     (snap: RoomSnapshot, mySlot: PlayerId | null) => {
       setRoomSnapshot(snap);
+      if (snap.chatHistory && snap.chatHistory.length > 0) {
+        setChatMessages((prev) => mergeChatHistory(prev, snap.chatHistory));
+      }
       if (snap.players.P1?.lockedObject) {
         setP1Object(snap.players.P1.lockedObject);
       }
@@ -610,7 +618,14 @@ export default function App() {
       setOnlineSlot(payload.slot);
       setMatchMode('casual');
       setCasualSearching(false);
+      setChatMessages(payload.snapshot.chatHistory ?? []);
+      setChatError(null);
+      setChatSending(false);
       handleRoomSnapshot(payload.snapshot, payload.slot);
+    });
+
+    socket.on('chat:message', (message) => {
+      setChatMessages((prev) => mergeChatMessage(prev, message));
     });
 
     socket.on('room:error', ({ message }) => {
@@ -763,6 +778,9 @@ export default function App() {
     soundEngine.playUiTick();
     matchRulesOverrideRef.current = null;
     setMatchMode('local');
+    setChatMessages([]);
+    setChatError(null);
+    setChatSending(false);
     setSelectSlot('P1');
     const chosen = presetObject && unlockedIds.includes(presetObject) ? presetObject : 'eraser';
     setP1Object(chosen);
@@ -780,6 +798,9 @@ export default function App() {
     soundEngine.playUiTick();
     matchRulesOverrideRef.current = overrideRules ?? null;
     setMatchMode('ai');
+    setChatMessages([]);
+    setChatError(null);
+    setChatSending(false);
     setAiDifficulty(difficulty);
     setSelectSlot('P1');
     setP1Object('eraser');
@@ -850,6 +871,9 @@ export default function App() {
         setMatchMode('friend');
         setFriendRoomCode(res.roomCode);
         setRoomSnapshot(res.snapshot);
+        setChatMessages(res.snapshot.chatHistory ?? []);
+        setChatError(null);
+        setChatSending(false);
       },
     );
   };
@@ -873,6 +897,9 @@ export default function App() {
         sessionTokenRef.current = res.sessionToken;
         setOnlineSlot(res.slot);
         setMatchMode('friend');
+        setChatMessages(res.snapshot.chatHistory ?? []);
+        setChatError(null);
+        setChatSending(false);
         handleRoomSnapshot(res.snapshot, res.slot);
       },
     );
@@ -899,11 +926,30 @@ export default function App() {
           setOnlineSlot(res.match.slot);
           setMatchMode('casual');
           setCasualSearching(false);
+          setChatMessages(res.match.snapshot.chatHistory ?? []);
+          setChatError(null);
+          setChatSending(false);
           handleRoomSnapshot(res.match.snapshot, res.match.slot);
         }
       },
     );
   };
+
+  const handleSendChat = useCallback((rawText: string) => {
+    const sock = socketRef.current;
+    const text = rawText.trim();
+    if (!sock || !sock.connected || !text) return;
+    setChatSending(true);
+    setChatError(null);
+    sock.emit('chat:send', { text }, (res) => {
+      setChatSending(false);
+      if (!res.ok) {
+        setChatError(res.error);
+        return;
+      }
+      setChatMessages((prev) => mergeChatMessage(prev, res.message));
+    });
+  }, []);
 
   const handleExitToMenu = useCallback(() => {
     if (matchMode === 'friend' || matchMode === 'casual') {
@@ -916,6 +962,9 @@ export default function App() {
     setGameState(null);
     setSelectedCell(null);
     setKeyboardCursor(null);
+    setChatMessages([]);
+    setChatError(null);
+    setChatSending(false);
     setScreen('menu');
   }, [matchMode]);
 
@@ -1320,6 +1369,11 @@ export default function App() {
               unlockedIds={unlockedIds}
               secondsLeft={selectSeconds}
               reducedMotion={profile.reducedMotion}
+              isOnline={isOnline}
+              chatMessages={chatMessages}
+              chatSending={chatSending}
+              chatError={chatError}
+              onSendChat={handleSendChat}
               onSelectPreview={(objId) => {
                 soundEngine.playUiTick();
                 if (isOnline) {
@@ -1388,6 +1442,10 @@ export default function App() {
               announcement={announcement}
               blockedNotice={blockedNotice}
               reducedMotion={profile.reducedMotion}
+              chatMessages={chatMessages}
+              chatSending={chatSending}
+              chatError={chatError}
+              onSendChat={handleSendChat}
               onChangeTheme={(theme: BoardThemeId) => {
                 soundEngine.playUiTick();
                 updateProfile((p) => ({ ...p, theme }));
