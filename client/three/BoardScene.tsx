@@ -212,7 +212,7 @@ export function BoardScene({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
     renderer.setPixelRatio(
-      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5),
     );
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -253,7 +253,8 @@ export function BoardScene({
     const keyLight = new THREE.DirectionalLight(0xffe7c2, 2.55);
     keyLight.position.set(4.8, 7.6, 3.6);
     keyLight.castShadow = !isSoftwareGl;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    const shadowRes = initW < 768 ? 512 : 1024;
+    keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     keyLight.shadow.camera.left = -6.5;
     keyLight.shadow.camera.right = 6.5;
     keyLight.shadow.camera.top = 5.5;
@@ -1065,22 +1066,23 @@ export function BoardScene({
 
     syncThemeRef.current = (newTheme: BoardThemeId) => {
       const nextAssets = generateBoardThemeAssets(newTheme, maxAnisotropy);
-      const prevAssets = currentThemeAssets;
       currentThemeAssets = nextAssets;
 
+      const matDirty =
+        topMat.map !== nextAssets.map || topMat.bumpMap !== nextAssets.bumpMap;
       topMat.map = nextAssets.map;
       topMat.bumpMap = nextAssets.bumpMap;
       topMat.bumpScale = nextAssets.bumpScale;
       topMat.roughness = nextAssets.roughness;
       topMat.metalness = nextAssets.metalness;
-      topMat.needsUpdate = true;
+      if (matDirty) {
+        topMat.needsUpdate = true;
+      }
 
       rimMat.color.setHex(nextAssets.rimColor);
       winBarMat.color.setHex(nextAssets.winBarColor);
       winBarMat.emissive.setHex(nextAssets.winBarColor);
 
-      prevAssets.map.dispose();
-      prevAssets.bumpMap.dispose();
       wakeRenderRef.current?.();
     };
 
@@ -1202,14 +1204,28 @@ export function BoardScene({
     let lastTime = performance.now();
     let elapsed = 0;
     let needsFrames = 4;
+    let particleBufferDirty = true;
 
     wakeRenderRef.current = () => {
+      if (disposed || document.hidden) return;
       needsFrames = Math.max(needsFrames, 6);
-      if (frameId === 0 && !disposed) {
+      if (frameId === 0) {
         lastTime = performance.now();
         scheduleNext();
       }
     };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+        frameId = 0;
+      } else {
+        lastTime = performance.now();
+        wakeRenderRef.current?.();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1217,7 +1233,7 @@ export function BoardScene({
       gl.flush();
       let polls = 0;
       const poll = () => {
-        if (disposed) return;
+        if (disposed || document.hidden) return;
         polls += 1;
         const st = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
         if (st === gl.UNSIGNALED && polls < 18) {
@@ -1231,7 +1247,7 @@ export function BoardScene({
     }
 
     function scheduleNext() {
-      if (disposed) return;
+      if (disposed || document.hidden) return;
       if (isSoftwareGl) {
         afterDraw(tick);
       } else {
@@ -1241,7 +1257,7 @@ export function BoardScene({
 
     const tick = () => {
       frameId = 0;
-      if (disposed) return;
+      if (disposed || document.hidden) return;
 
       const now = performance.now();
       const dt = Math.min((now - lastTime) / 1000, 0.05);
@@ -1344,16 +1360,20 @@ export function BoardScene({
         0.004;
 
       const gs = props.gameState;
+      const hasVanishingWarning =
+        Boolean(gs && gs.config.vanishingMarks && gs.status === 'playing') &&
+        (gs?.board.filter((x) => x?.owner === gs.currentPlayer).length ?? 0) >=
+          (gs?.config.maxPiecesPerPlayer ?? 3);
+
       const hasInteractivePulse =
-        props.validTargetCells.length > 0 ||
         props.selectedCell !== null ||
+        hasVanishingWarning ||
         (shiftArrow.visible && !props.reducedMotion) ||
         gs?.status === 'won';
 
       let animActive =
         camStillMoving ||
-        isShowcase ||
-        isBackdropOnly ||
+        (isShowcase && !props.reducedMotion) ||
         boardJoltTimer > 0 ||
         cameraTrauma > 0 ||
         (hasInteractivePulse && !props.reducedMotion);
@@ -1479,10 +1499,10 @@ export function BoardScene({
         showcaseTargetRing.visible = false;
       }
 
-      // Emit subtle warm classroom dust motes
-      if ((isShowcase || isBackdropOnly) && !props.reducedMotion) {
+      // Emit subtle warm classroom dust motes only during live showcase
+      if (isShowcase && !props.reducedMotion) {
         ambientMoteTimer += dt;
-        if (ambientMoteTimer >= 0.36) {
+        if (ambientMoteTimer >= 0.48) {
           ambientMoteTimer = 0;
           spawnParticle(
             (Math.random() - 0.5) * 7.5,
@@ -1643,54 +1663,63 @@ export function BoardScene({
         }
       }
 
-      // Update pooled particles in-place (zero allocations)
+      // Update pooled particles in-place (zero allocations, skip GPU uploads when idle)
       let anyParticleActive = false;
       for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
-        const pt = particlePool[i];
-        if (!pt.active) {
-          _dummyObj.position.set(0, -100, 0);
-          _dummyObj.scale.setScalar(0.0001);
-          _dummyObj.updateMatrix();
-          particleMesh.setMatrixAt(i, _dummyObj.matrix);
-          continue;
+        if (particlePool[i].active) {
+          anyParticleActive = true;
+          break;
         }
-        anyParticleActive = true;
-        animActive = true;
-        pt.life += dt;
-        if (pt.life >= pt.maxLife) {
-          pt.active = false;
-          _dummyObj.position.set(0, -100, 0);
-          _dummyObj.scale.setScalar(0.0001);
-          _dummyObj.updateMatrix();
-          particleMesh.setMatrixAt(i, _dummyObj.matrix);
-          continue;
-        }
-
-        pt.vy += pt.gravity * dt;
-        pt.x += pt.vx * dt;
-        pt.y += pt.vy * dt;
-        pt.z += pt.vz * dt;
-        if (pt.y < 0.03 && pt.vy < 0) {
-          pt.y = 0.03;
-          pt.vy *= -0.35;
-          pt.vx *= 0.72;
-          pt.vz *= 0.72;
-        }
-
-        const lifeFrac = pt.life / pt.maxLife;
-        const fadeScale =
-          lifeFrac < 0.2 ? lifeFrac / 0.2 : 1 - (lifeFrac - 0.2) / 0.8;
-        _dummyObj.position.set(pt.x, pt.y, pt.z);
-        _dummyObj.rotation.set(pt.life * 4, pt.life * 3, 0);
-        _dummyObj.scale.setScalar(Math.max(0.001, pt.scale * fadeScale));
-        _dummyObj.updateMatrix();
-        particleMesh.setMatrixAt(i, _dummyObj.matrix);
-        _dummyColor.setHex(pt.colorHex);
-        particleMesh.setColorAt(i, _dummyColor);
       }
-      particleMesh.instanceMatrix.needsUpdate = true;
-      if (particleMesh.instanceColor) {
-        particleMesh.instanceColor.needsUpdate = true;
+
+      if (anyParticleActive || particleBufferDirty) {
+        for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+          const pt = particlePool[i];
+          if (!pt.active) {
+            _dummyObj.position.set(0, -100, 0);
+            _dummyObj.scale.setScalar(0.0001);
+            _dummyObj.updateMatrix();
+            particleMesh.setMatrixAt(i, _dummyObj.matrix);
+            continue;
+          }
+          animActive = true;
+          pt.life += dt;
+          if (pt.life >= pt.maxLife) {
+            pt.active = false;
+            _dummyObj.position.set(0, -100, 0);
+            _dummyObj.scale.setScalar(0.0001);
+            _dummyObj.updateMatrix();
+            particleMesh.setMatrixAt(i, _dummyObj.matrix);
+            continue;
+          }
+
+          pt.vy += pt.gravity * dt;
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.z += pt.vz * dt;
+          if (pt.y < 0.03 && pt.vy < 0) {
+            pt.y = 0.03;
+            pt.vy *= -0.35;
+            pt.vx *= 0.72;
+            pt.vz *= 0.72;
+          }
+
+          const lifeFrac = pt.life / pt.maxLife;
+          const fadeScale =
+            lifeFrac < 0.2 ? lifeFrac / 0.2 : 1 - (lifeFrac - 0.2) / 0.8;
+          _dummyObj.position.set(pt.x, pt.y, pt.z);
+          _dummyObj.rotation.set(pt.life * 4, pt.life * 3, 0);
+          _dummyObj.scale.setScalar(Math.max(0.001, pt.scale * fadeScale));
+          _dummyObj.updateMatrix();
+          particleMesh.setMatrixAt(i, _dummyObj.matrix);
+          _dummyColor.setHex(pt.colorHex);
+          particleMesh.setColorAt(i, _dummyColor);
+        }
+        particleMesh.instanceMatrix.needsUpdate = true;
+        if (particleMesh.instanceColor) {
+          particleMesh.instanceColor.needsUpdate = true;
+        }
+        particleBufferDirty = anyParticleActive;
       }
       if (anyParticleActive) animActive = true;
 
@@ -1811,6 +1840,7 @@ export function BoardScene({
 
     return () => {
       disposed = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       ro.disconnect();
@@ -1838,9 +1868,6 @@ export function BoardScene({
       }
       vanishingPieces.length = 0;
 
-      currentThemeAssets.map.dispose();
-      currentThemeAssets.bumpMap.dispose();
-      contactShadowTex.dispose();
       hitGeo.dispose();
       hitMat.dispose();
       ringGeo.dispose();

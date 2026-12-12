@@ -27,7 +27,12 @@ export function detectSoftwareGl(): boolean {
   }
 }
 
+let cachedContactShadowTex: THREE.CanvasTexture | null = null;
+
 export function createContactShadowTexture(): THREE.CanvasTexture {
+  if (cachedContactShadowTex) {
+    return cachedContactShadowTex;
+  }
   const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -48,6 +53,8 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
+  cachedContactShadowTex = tex;
   return tex;
 }
 
@@ -65,7 +72,7 @@ export function disposeMaterial(mat: THREE.Material): void {
   ];
   for (const key of mapKeys) {
     const val = anyMat[key];
-    if (val instanceof THREE.Texture) {
+    if (val instanceof THREE.Texture && !val.userData?.shared) {
       val.dispose();
     }
   }

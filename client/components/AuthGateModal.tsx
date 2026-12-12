@@ -1,5 +1,6 @@
 import { CloudCheck, Loader2, LogOut, UserCheck, WifiOff, X } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { GoogleDirectSignInButton } from './GoogleDirectSignInButton';
 import { useOnlineStatus } from '../utils/useOnlineStatus';
 
 interface AuthGateModalProps {
@@ -10,8 +11,10 @@ interface AuthGateModalProps {
   googleName?: string | null;
   canDismissToGuest?: boolean;
   showRedirectFallback?: boolean;
+  showInlineGoogleFallback?: boolean;
   onGoogleLogin: () => void;
   onGoogleRedirectLogin?: () => void;
+  onGoogleIdToken?: (idToken: string) => void;
   onGuestLogin: () => void;
   onSignOut?: () => void;
   onClose?: () => void;
@@ -25,8 +28,10 @@ export function AuthGateModal({
   googleName = null,
   canDismissToGuest = false,
   showRedirectFallback = false,
+  showInlineGoogleFallback = false,
   onGoogleLogin,
   onGoogleRedirectLogin,
+  onGoogleIdToken,
   onGuestLogin,
   onSignOut,
   onClose,
@@ -87,6 +92,12 @@ export function AuthGateModal({
             className="px-3 py-2.5 rounded-[2px] bg-[#2a120d] border border-[#ff5a0a]/65 text-xs text-[#ffd6c2] space-y-2"
           >
             <p className="leading-relaxed break-words">{error}</p>
+            {showInlineGoogleFallback && onGoogleIdToken && isOnline && (
+              <GoogleDirectSignInButton
+                disabled={busy}
+                onCredential={onGoogleIdToken}
+              />
+            )}
             {showRedirectFallback && onGoogleRedirectLogin && isOnline && (
               <button
                 type="button"

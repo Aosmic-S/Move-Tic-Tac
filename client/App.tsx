@@ -36,10 +36,13 @@ import { VersusScreen } from './components/VersusScreen';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   consumeGoogleRedirectResult,
+  FIREBASE_AUTH_DOMAIN,
+  GOOGLE_OAUTH_CLIENT_ID,
   isEmbeddedIframe,
-  isStandalonePWA,
   loadCloudProfile,
+  loadGoogleIdentityServices,
   saveCloudProfile,
+  signInWithGoogleIdToken,
   signInWithGooglePopup,
   signInWithGoogleRedirect,
   signOutFirebase,
@@ -52,7 +55,9 @@ import {
   canOfferRedirectRetry,
   extractAuthErrorCode,
   formatAuthErrorMessage,
+  isSameOriginAuthDomain,
   shouldFallbackToRedirect,
+  shouldOfferInlineGoogleFallback,
 } from './utils/authUtils';
 import {
   mergeGuestWithCloud,
@@ -144,6 +149,8 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [showRedirectFallback, setShowRedirectFallback] = useState(false);
+  const [showInlineGoogleFallback, setShowInlineGoogleFallback] = useState(false);
+  const [menuSubPanelOpen, setMenuSubPanelOpen] = useState(false);
 
   const unlockedIds = useMemo(
     () => getUnlockedObjectIds(profile.wins),
@@ -184,22 +191,63 @@ export default function App() {
   // Subscribe to Firebase Auth, process any redirect login result, & hydrate cloud profile
   useEffect(() => {
     let active = true;
+    let redirectSettled = false;
+    let redirectFoundUser = false;
+    let pendingRedirectDropped = false;
+    let latestAuthUser: Parameters<Parameters<typeof subscribeToAuth>[0]>[0] = null;
+    let sawFirstAuthEvent = false;
+
+    const finalizeSignedOutState = () => {
+      if (!active || !redirectSettled || !sawFirstAuthEvent || latestAuthUser) {
+        return;
+      }
+      setFirebaseUser(null);
+      setAuthReady(true);
+      let savedMode: string | null = null;
+      try {
+        savedMode = window.localStorage.getItem(AUTH_MODE_KEY);
+      } catch {
+        savedMode = null;
+      }
+      if (pendingRedirectDropped && !redirectFoundUser) {
+        setShowInlineGoogleFallback(true);
+        setShowAuthModal(true);
+        setAuthError(
+          'Your browser blocked cross-domain redirect storage after choosing a Google account. Use the direct in-tab Google Sign-In button below to finish signing in.',
+        );
+      }
+      if (initialQuery.autostart || savedMode === 'guest') {
+        setAuthMode('guest');
+      } else {
+        setAuthMode(null);
+      }
+    };
 
     void consumeGoogleRedirectResult()
-      .then((redirectUser) => {
-        if (!active || !redirectUser) return;
-        setAuthError(null);
-        setShowRedirectFallback(false);
-        try {
-          window.localStorage.setItem(AUTH_MODE_KEY, 'google');
-        } catch {
-          // Ignore storage error
+      .then(({ user: redirectUser, hadPendingRedirect }) => {
+        if (!active) return;
+        redirectSettled = true;
+        if (redirectUser) {
+          redirectFoundUser = true;
+          setAuthError(null);
+          setShowRedirectFallback(false);
+          setShowInlineGoogleFallback(false);
+          try {
+            window.localStorage.setItem(AUTH_MODE_KEY, 'google');
+          } catch {
+            // Ignore storage error
+          }
+        } else if (hadPendingRedirect) {
+          pendingRedirectDropped = true;
         }
+        finalizeSignedOutState();
       })
       .catch((err) => {
         if (!active) return;
+        redirectSettled = true;
         const code = extractAuthErrorCode(err);
         console.error('Google redirect sign-in failed:', code, err);
+        setShowInlineGoogleFallback(true);
         setAuthError(
           formatAuthErrorMessage(
             err,
@@ -207,10 +255,13 @@ export default function App() {
             isEmbeddedIframe(),
           ),
         );
+        finalizeSignedOutState();
       });
 
     const unsub = subscribeToAuth(async (user) => {
       if (!active) return;
+      sawFirstAuthEvent = true;
+      latestAuthUser = user;
       if (user) {
         setFirebaseUser({
           uid: user.uid,
@@ -221,6 +272,7 @@ export default function App() {
         setShowAuthModal(false);
         setAuthError(null);
         setShowRedirectFallback(false);
+        setShowInlineGoogleFallback(false);
         try {
           window.localStorage.setItem(AUTH_MODE_KEY, 'google');
         } catch {
@@ -251,19 +303,7 @@ export default function App() {
           console.error('Failed to sync cloud profile:', err);
         }
       } else {
-        setFirebaseUser(null);
-        setAuthReady(true);
-        let savedMode: string | null = null;
-        try {
-          savedMode = window.localStorage.getItem(AUTH_MODE_KEY);
-        } catch {
-          savedMode = null;
-        }
-        if (initialQuery.autostart || savedMode === 'guest') {
-          setAuthMode('guest');
-        } else {
-          setAuthMode(null);
-        }
+        finalizeSignedOutState();
       }
     });
 
@@ -294,6 +334,35 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [authReady, authMode, firebaseUser, profile]);
 
+  const handleGoogleIdToken = useCallback(async (idToken: string) => {
+    if (!navigator.onLine) {
+      setAuthError(
+        'You are offline. Google Sign-In needs internet — you can Play as Guest offline.',
+      );
+      return;
+    }
+    setAuthBusy(true);
+    setAuthError(null);
+    setShowRedirectFallback(false);
+    try {
+      await signInWithGoogleIdToken(idToken);
+      setShowInlineGoogleFallback(false);
+    } catch (err) {
+      const code = extractAuthErrorCode(err);
+      console.error('Google credential sign-in failed:', code, err);
+      setShowInlineGoogleFallback(true);
+      setAuthError(
+        formatAuthErrorMessage(
+          err,
+          window.location.hostname,
+          isEmbeddedIframe(),
+        ),
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
   const handleGoogleRedirectLogin = useCallback(async () => {
     if (!navigator.onLine) {
       setAuthError(
@@ -309,6 +378,7 @@ export default function App() {
     } catch (err) {
       const code = extractAuthErrorCode(err);
       console.error('Google redirect sign-in initiation failed:', code, err);
+      setShowInlineGoogleFallback(true);
       setAuthError(
         formatAuthErrorMessage(
           err,
@@ -329,29 +399,13 @@ export default function App() {
     }
 
     const embedded = isEmbeddedIframe();
+    const sameOriginAuth = isSameOriginAuthDomain(
+      window.location.host,
+      FIREBASE_AUTH_DOMAIN,
+    );
     setAuthBusy(true);
     setAuthError(null);
     setShowRedirectFallback(false);
-
-    // Installed standalone PWAs on mobile often break popup opener communication;
-    // when top-level standalone, use full-page redirect directly for reliable sign-in.
-    const isCoarsePointer =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(pointer: coarse)').matches;
-    if (!embedded && isStandalonePWA() && isCoarsePointer) {
-      try {
-        await signInWithGoogleRedirect();
-        return;
-      } catch (err) {
-        const code = extractAuthErrorCode(err);
-        console.error('Standalone PWA Google sign-in failed:', code, err);
-        setAuthError(
-          formatAuthErrorMessage(err, window.location.hostname, embedded),
-        );
-        setAuthBusy(false);
-        return;
-      }
-    }
 
     try {
       await signInWithGooglePopup();
@@ -359,7 +413,7 @@ export default function App() {
       const code = extractAuthErrorCode(err);
       console.error('Google popup sign-in failed:', code, err);
 
-      if (shouldFallbackToRedirect(code, embedded)) {
+      if (shouldFallbackToRedirect(code, embedded, sameOriginAuth)) {
         try {
           await signInWithGoogleRedirect();
           return;
@@ -370,6 +424,7 @@ export default function App() {
             redirectCode,
             redirectErr,
           );
+          setShowInlineGoogleFallback(true);
           setAuthError(
             formatAuthErrorMessage(
               redirectErr,
@@ -382,14 +437,43 @@ export default function App() {
         }
       }
 
-      setShowRedirectFallback(canOfferRedirectRetry(code, embedded));
+      const offerInline = shouldOfferInlineGoogleFallback(code);
+      setShowInlineGoogleFallback(offerInline);
+      setShowRedirectFallback(canOfferRedirectRetry(code, embedded, sameOriginAuth));
       setAuthError(
         formatAuthErrorMessage(err, window.location.hostname, embedded),
       );
+
+      // On popup block or restricted views, also nudge FedCM in-tab prompt when available
+      if (
+        offerInline &&
+        GOOGLE_OAUTH_CLIENT_ID &&
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        void loadGoogleIdentityServices().then((gsi) => {
+          if (!gsi) return;
+          try {
+            gsi.initialize({
+              client_id: GOOGLE_OAUTH_CLIENT_ID,
+              callback: (response) => {
+                if (response.credential) {
+                  void handleGoogleIdToken(response.credential);
+                }
+              },
+              use_fedcm_for_prompt: true,
+              use_fedcm_for_button: true,
+            });
+            gsi.prompt();
+          } catch {
+            // Direct button remains rendered inside modal
+          }
+        });
+      }
     } finally {
       setAuthBusy(false);
     }
-  }, []);
+  }, [handleGoogleIdToken]);
 
   const handleGuestLogin = useCallback(() => {
     try {
@@ -402,12 +486,14 @@ export default function App() {
     setShowAuthModal(false);
     setAuthError(null);
     setShowRedirectFallback(false);
+    setShowInlineGoogleFallback(false);
   }, []);
 
   const handleSignOut = useCallback(async () => {
     setAuthBusy(true);
     setAuthError(null);
     setShowRedirectFallback(false);
+    setShowInlineGoogleFallback(false);
     try {
       await signOutFirebase();
     } finally {
@@ -658,6 +744,8 @@ export default function App() {
   }, []);
 
   // Local & AI Select Countdown Timer
+  const handleLockInLocalRef = useRef<(overrideObj?: DeskObjectId) => void>(() => {});
+
   useEffect(() => {
     if (screen !== 'select') return;
 
@@ -681,7 +769,7 @@ export default function App() {
           const free = unlockedIds.filter((o) => o !== taken);
           const pick =
             free[Math.floor(Math.random() * free.length)] ?? DESK_OBJECTS[0].id;
-          handleLockInLocal(pick);
+          handleLockInLocalRef.current(pick);
           return SELECT_TIMER_SECONDS;
         }
         return prev - 1;
@@ -689,7 +777,14 @@ export default function App() {
     }, 1000);
 
     return () => window.clearInterval(id);
-  });
+  }, [
+    screen,
+    matchMode,
+    roomSnapshot?.selectDeadlineMs,
+    selectSlot,
+    p1Object,
+    unlockedIds,
+  ]);
 
   // Match Turn Timer & Online Opponent Disconnect Timer
   useEffect(() => {
@@ -849,6 +944,7 @@ export default function App() {
       launchVersusThenPlay(p1Object, chosenP2);
     }
   };
+  handleLockInLocalRef.current = handleLockInLocal;
 
   // Online room handlers
   const handleCreateFriendRoom = async () => {
@@ -1228,23 +1324,32 @@ export default function App() {
       ? p1Object
       : null;
 
+  const playerObjects = useMemo(
+    () => ({ P1: p1Object, P2: p2Object }),
+    [p1Object, p2Object],
+  );
+
+  const boardSceneMode: 'showcase' | 'backdrop' | 'match' =
+    screen === 'playing'
+      ? 'match'
+      : screen === 'menu' &&
+          !menuSubPanelOpen &&
+          !showAuthModal &&
+          authMode !== null
+        ? 'showcase'
+        : 'backdrop';
+
   return (
     <MotionConfig reducedMotion={profile.reducedMotion ? 'always' : 'user'}>
       <div className="relative w-full h-full bg-[#110d0a] overflow-hidden">
         {/* Persistent 3D Classroom School Desk Scene */}
         <BoardScene
-          mode={
-            screen === 'menu'
-              ? 'showcase'
-              : screen === 'playing'
-                ? 'match'
-                : 'backdrop'
-          }
+          mode={boardSceneMode}
           theme={profile.theme}
           cameraView={cameraView}
           reducedMotion={profile.reducedMotion}
           gameState={gameState}
-          playerObjects={{ P1: p1Object, P2: p2Object }}
+          playerObjects={playerObjects}
           selectedCell={selectedCell}
           validTargetCells={validTargetCells}
           selectablePieceCells={selectablePieceCells}
@@ -1308,12 +1413,16 @@ export default function App() {
               authBusy={authBusy}
               authError={authError}
               showRedirectFallback={showRedirectFallback}
+              showInlineGoogleFallback={showInlineGoogleFallback}
               onGoogleLogin={handleGoogleLogin}
               onGoogleRedirectLogin={handleGoogleRedirectLogin}
+              onGoogleIdToken={handleGoogleIdToken}
               onSignOut={handleSignOut}
+              onSubPanelActiveChange={setMenuSubPanelOpen}
               onSwitchLoginMode={() => {
                 setAuthError(null);
                 setShowRedirectFallback(false);
+                setShowInlineGoogleFallback(false);
                 setShowAuthModal(true);
               }}
             />
@@ -1331,14 +1440,17 @@ export default function App() {
                 googleName={firebaseUser?.displayName ?? null}
                 canDismissToGuest={authMode === 'guest'}
                 showRedirectFallback={showRedirectFallback}
+                showInlineGoogleFallback={showInlineGoogleFallback}
                 onGoogleLogin={handleGoogleLogin}
                 onGoogleRedirectLogin={handleGoogleRedirectLogin}
+                onGoogleIdToken={handleGoogleIdToken}
                 onGuestLogin={handleGuestLogin}
                 onSignOut={handleSignOut}
                 onClose={() => {
                   setAuthBusy(false);
                   setAuthError(null);
                   setShowRedirectFallback(false);
+                  setShowInlineGoogleFallback(false);
                   setShowAuthModal(false);
                 }}
               />

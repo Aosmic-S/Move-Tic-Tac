@@ -4,6 +4,7 @@ import {
   getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -30,8 +31,13 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
+export const FIREBASE_AUTH_DOMAIN = firebaseConfig.authDomain || '';
+export const GOOGLE_OAUTH_CLIENT_ID = firebaseConfig.oAuthClientId || '';
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+const REDIRECT_PENDING_KEY = 'move_tic_tac_google_redirect_pending_v1';
 
 export enum OperationType {
   CREATE = 'create',
@@ -130,13 +136,114 @@ export async function signInWithGooglePopup(): Promise<User> {
   return cred.user;
 }
 
+export async function signInWithGoogleIdToken(idToken: string): Promise<User> {
+  const cred = GoogleAuthProvider.credential(idToken);
+  const res = await signInWithCredential(auth, cred);
+  return res.user;
+}
+
 export async function signInWithGoogleRedirect(): Promise<void> {
+  try {
+    window.sessionStorage.setItem(REDIRECT_PENDING_KEY, String(Date.now()));
+  } catch {
+    // Ignore storage error
+  }
   await signInWithRedirect(auth, googleProvider);
 }
 
-export async function consumeGoogleRedirectResult(): Promise<User | null> {
+export async function consumeGoogleRedirectResult(): Promise<{
+  user: User | null;
+  hadPendingRedirect: boolean;
+}> {
+  let hadPendingRedirect = false;
+  try {
+    const raw = window.sessionStorage.getItem(REDIRECT_PENDING_KEY);
+    if (raw) {
+      hadPendingRedirect = true;
+      window.sessionStorage.removeItem(REDIRECT_PENDING_KEY);
+    }
+  } catch {
+    hadPendingRedirect = false;
+  }
+
   const result = await getRedirectResult(auth);
-  return result?.user ?? null;
+  return {
+    user: result?.user ?? null,
+    hadPendingRedirect,
+  };
+}
+
+export interface GoogleAccountsIdApi {
+  initialize: (config: {
+    client_id: string;
+    callback: (response: { credential?: string }) => void;
+    auto_select?: boolean;
+    cancel_on_tap_outside?: boolean;
+    use_fedcm_for_prompt?: boolean;
+    use_fedcm_for_button?: boolean;
+  }) => void;
+  renderButton: (
+    parent: HTMLElement,
+    options: {
+      theme?: 'outline' | 'filled_blue' | 'filled_black';
+      size?: 'large' | 'medium' | 'small';
+      text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin';
+      shape?: 'rectangular' | 'pill' | 'circle' | 'square';
+      width?: number;
+      logo_alignment?: 'left' | 'center';
+    },
+  ) => void;
+  prompt: (momentListener?: (notification: {
+    isNotDisplayed?: () => boolean;
+    isSkippedMoment?: () => boolean;
+    isDismissedMoment?: () => boolean;
+  }) => void) => void;
+}
+
+let gisPromise: Promise<GoogleAccountsIdApi | null> | null = null;
+
+export function loadGoogleIdentityServices(): Promise<GoogleAccountsIdApi | null> {
+  if (typeof window === 'undefined' || !GOOGLE_OAUTH_CLIENT_ID) {
+    return Promise.resolve(null);
+  }
+  const existing = (window as unknown as {
+    google?: { accounts?: { id?: GoogleAccountsIdApi } };
+  }).google?.accounts?.id;
+  if (existing) {
+    return Promise.resolve(existing);
+  }
+  if (gisPromise) return gisPromise;
+
+  gisPromise = new Promise((resolve) => {
+    const scriptId = 'google-gsi-client-script';
+    const current = document.getElementById(scriptId) as HTMLScriptElement | null;
+    if (current) {
+      current.addEventListener('load', () => {
+        const api = (window as unknown as {
+          google?: { accounts?: { id?: GoogleAccountsIdApi } };
+        }).google?.accounts?.id;
+        resolve(api ?? null);
+      });
+      current.addEventListener('error', () => resolve(null));
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.id = scriptId;
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      const api = (window as unknown as {
+        google?: { accounts?: { id?: GoogleAccountsIdApi } };
+      }).google?.accounts?.id;
+      resolve(api ?? null);
+    };
+    script.onerror = () => resolve(null);
+    document.head.appendChild(script);
+  });
+
+  return gisPromise;
 }
 
 export async function signOutFirebase(): Promise<void> {

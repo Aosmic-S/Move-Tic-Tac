@@ -6,11 +6,20 @@ export function extractAuthErrorCode(err: unknown): string {
   return '';
 }
 
+export function isSameOriginAuthDomain(
+  currentHost: string,
+  authDomain: string | undefined,
+): boolean {
+  if (!currentHost || !authDomain) return false;
+  return currentHost.toLowerCase() === authDomain.toLowerCase();
+}
+
 export function shouldFallbackToRedirect(
   code: string,
   isEmbeddedIframe: boolean,
+  isSameOriginAuth = false,
 ): boolean {
-  if (isEmbeddedIframe) return false;
+  if (isEmbeddedIframe || !isSameOriginAuth) return false;
   return (
     code === 'auth/popup-blocked' ||
     code === 'auth/operation-not-supported-in-this-environment'
@@ -20,8 +29,18 @@ export function shouldFallbackToRedirect(
 export function canOfferRedirectRetry(
   code: string,
   isEmbeddedIframe: boolean,
+  isSameOriginAuth = false,
 ): boolean {
-  if (isEmbeddedIframe) return false;
+  if (isEmbeddedIframe || !isSameOriginAuth) return false;
+  return (
+    code === 'auth/popup-blocked' ||
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request' ||
+    code === 'auth/operation-not-supported-in-this-environment'
+  );
+}
+
+export function shouldOfferInlineGoogleFallback(code: string): boolean {
   return (
     code === 'auth/popup-blocked' ||
     code === 'auth/popup-closed-by-user' ||
@@ -39,20 +58,16 @@ export function formatAuthErrorMessage(
 
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
     return isEmbeddedIframe
-      ? 'Google sign-in popup was closed before completing. Try again or continue as Guest.'
-      : 'Google sign-in popup was closed before completing. Try again, use Full-Page Sign-In below, or play as Guest.';
+      ? 'Google sign-in popup was closed before completing. Try again or use the direct Google button below.'
+      : 'Google sign-in popup was closed before completing. Try again or use the direct Google button below.';
   }
 
   if (code === 'auth/popup-blocked') {
-    return isEmbeddedIframe
-      ? 'Browser blocked the Google sign-in popup. Allow popups for this site or play as Guest.'
-      : 'Browser blocked the sign-in popup. Use Full-Page Sign-In below or play as Guest.';
+    return 'Browser blocked the sign-in popup. Use the direct Google Sign-In button below or allow popups for this site.';
   }
 
   if (code === 'auth/operation-not-supported-in-this-environment') {
-    return isEmbeddedIframe
-      ? 'Popup sign-in is restricted in this embedded view. Open the app in its own browser tab or play as Guest.'
-      : 'Popup sign-in is not supported in this browser view. Use Full-Page Sign-In below or play as Guest.';
+    return 'Popup sign-in is restricted in this browser view. Use the direct Google Sign-In button below or play as Guest.';
   }
 
   if (code === 'auth/unauthorized-domain') {

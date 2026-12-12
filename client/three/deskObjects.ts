@@ -22,7 +22,12 @@ function makeRoundedBoxShape(w: number, h: number, r: number): THREE.Shape {
   return s;
 }
 
+let cachedPaperTexture: THREE.CanvasTexture | null = null;
+
 function createPaperTexture(): THREE.CanvasTexture {
+  if (cachedPaperTexture) {
+    return cachedPaperTexture;
+  }
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
@@ -44,6 +49,8 @@ function createPaperTexture(): THREE.CanvasTexture {
   ctx.stroke();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
+  cachedPaperTexture = tex;
   return tex;
 }
 
@@ -343,19 +350,18 @@ export function createDeskObjectGroup(
       });
       group.add(new THREE.Mesh(swirl2Geo, swirl2Mat));
 
-      // Outer glass sphere
-      const glassGeo = new THREE.SphereGeometry(0.32, 28, 24);
+      // Outer glossy glass sphere (single-pass physical transparent glass, avoiding costly transmission pre-pass)
+      const glassGeo = new THREE.SphereGeometry(0.32, 22, 18);
       const glassMat = new THREE.MeshPhysicalMaterial({
-        color: 0xe6f9ff,
+        color: 0xdff6ff,
         roughness: 0.06,
-        metalness: 0.0,
-        transmission: isSoftwareGl ? 0 : 0.88,
+        metalness: 0.05,
         transparent: true,
-        opacity: isSoftwareGl ? 0.52 : 1,
-        ior: 1.52,
-        thickness: 0.65,
+        opacity: 0.44,
         clearcoat: 1.0,
-        depthWrite: !isSoftwareGl,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 1.55,
+        depthWrite: false,
       });
       const sphere = new THREE.Mesh(glassGeo, glassMat);
       sphere.position.y = 0.33;

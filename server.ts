@@ -306,6 +306,22 @@ async function start() {
   const isProd = process.env.NODE_ENV === 'production';
   const distDir = path.resolve(process.cwd(), 'dist');
 
+  // Allow Firebase Google sign-in popups to keep window.opener across dev & prod
+  app.use((req, res, next) => {
+    if (
+      req.method === 'GET' &&
+      !req.path.startsWith('/api/') &&
+      !req.path.startsWith('/socket.io/') &&
+      !req.path.startsWith('/health')
+    ) {
+      res.setHeader(
+        'Cross-Origin-Opener-Policy',
+        'same-origin-allow-popups',
+      );
+    }
+    next();
+  });
+
   if (!isProd && process.env.API_ONLY !== 'true') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

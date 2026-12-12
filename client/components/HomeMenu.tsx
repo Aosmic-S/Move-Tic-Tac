@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ChevronLeft,
@@ -27,6 +27,7 @@ import {
   type StudentAvatarId,
 } from '../utils/storage';
 import { BrandLogo } from './BrandLogo';
+import { GoogleDirectSignInButton } from './GoogleDirectSignInButton';
 import { STUDENT_AVATARS, StudentAvatar } from './StudentAvatar';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useOnlineStatus } from '../utils/useOnlineStatus';
@@ -65,10 +66,13 @@ interface HomeMenuProps {
   authBusy: boolean;
   authError: string | null;
   showRedirectFallback?: boolean;
+  showInlineGoogleFallback?: boolean;
   onGoogleLogin: () => void;
   onGoogleRedirectLogin?: () => void;
+  onGoogleIdToken?: (idToken: string) => void;
   onSignOut: () => void;
   onSwitchLoginMode: () => void;
+  onSubPanelActiveChange?: (active: boolean) => void;
 }
 
 type SubPanel =
@@ -145,10 +149,13 @@ export function HomeMenu({
   authBusy,
   authError,
   showRedirectFallback = false,
+  showInlineGoogleFallback = false,
   onGoogleLogin,
   onGoogleRedirectLogin,
+  onGoogleIdToken,
   onSignOut,
   onSwitchLoginMode,
+  onSubPanelActiveChange,
 }: HomeMenuProps) {
   const [subPanel, setSubPanel] = useState<SubPanel>(
     initialJoinCode ? 'friend' : 'none',
@@ -216,6 +223,10 @@ export function HomeMenu({
       : subPanel !== 'none'
         ? subPanel
         : null;
+
+  useEffect(() => {
+    onSubPanelActiveChange?.(activeSubScreen !== null);
+  }, [activeSubScreen, onSubPanelActiveChange]);
 
   const activeThemeMeta =
     BOARD_THEMES.find((t) => t.id === theme) ?? BOARD_THEMES[0];
@@ -1134,6 +1145,12 @@ export function HomeMenu({
                         className="px-3 py-2 rounded-[2px] bg-[#2a120d] border border-[#ff5a0a]/65 text-xs text-[#ffd6c2] space-y-2"
                       >
                         <p className="leading-relaxed break-words">{authError}</p>
+                        {showInlineGoogleFallback && onGoogleIdToken && isOnline && (
+                          <GoogleDirectSignInButton
+                            disabled={authBusy}
+                            onCredential={onGoogleIdToken}
+                          />
+                        )}
                         {showRedirectFallback && onGoogleRedirectLogin && isOnline && (
                           <button
                             type="button"

@@ -17,39 +17,46 @@ interface ObjectTurntableCanvasProps {
   className?: string;
 }
 
+let cachedWoodDeskMiniTexture: THREE.CanvasTexture | null = null;
+
 function createWoodDeskMiniTexture(): THREE.CanvasTexture {
+  if (cachedWoodDeskMiniTexture) {
+    return cachedWoodDeskMiniTexture;
+  }
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext('2d')!;
-  const grad = ctx.createLinearGradient(0, 0, 512, 512);
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
   grad.addColorStop(0, '#865831');
   grad.addColorStop(0.5, '#714724');
   grad.addColorStop(1, '#583519');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 160; i++) {
-    const y = (i * 19) % 512;
+  for (let i = 0; i < 80; i++) {
+    const y = (i * 19) % 256;
     ctx.strokeStyle =
       i % 2 === 0 ? 'rgba(32, 15, 5, 0.14)' : 'rgba(210, 156, 98, 0.09)';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, y);
-    ctx.bezierCurveTo(170, y + 6, 340, y - 6, 512, y + 2);
+    ctx.bezierCurveTo(85, y + 3, 170, y - 3, 256, y + 1);
     ctx.stroke();
   }
 
   // Subtle carved desk scribbles matching main classroom desk
   ctx.strokeStyle = 'rgba(34, 17, 7, 0.35)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(184, 184, 144, 144);
-  ctx.font = '700 26px Georgia, serif';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(92, 92, 72, 72);
+  ctx.font = '700 13px Georgia, serif';
   ctx.fillStyle = 'rgba(34, 17, 7, 0.42)';
-  ctx.fillText('CHIN 100*', 44, 454);
+  ctx.fillText('CHIN 100*', 22, 227);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
+  cachedWoodDeskMiniTexture = tex;
   return tex;
 }
 
@@ -64,6 +71,7 @@ export function ObjectTurntableCanvas({
   propsRef.current = { objectId, owner, reducedMotion };
 
   const rebuildModelRef = useRef<(() => void) | null>(null);
+  const wakeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -79,10 +87,10 @@ export function ObjectTurntableCanvas({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     renderer.setPixelRatio(
-      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5),
     );
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Contact shadow disc renders the desk shadow directly without a shadow-map render pass
+    renderer.shadowMap.enabled = false;
 
     const width = Math.max(120, container.clientWidth);
     const height = Math.max(120, container.clientHeight);
@@ -103,9 +111,7 @@ export function ObjectTurntableCanvas({
 
     const keyLight = new THREE.DirectionalLight(0xffe6c2, 2.3);
     keyLight.position.set(2.4, 3.8, 2.5);
-    keyLight.castShadow = !isSoftwareGl;
-    keyLight.shadow.mapSize.set(512, 512);
-    keyLight.shadow.bias = -0.0005;
+    keyLight.castShadow = false;
     scene.add(keyLight);
 
     const hemi = new THREE.HemisphereLight(0xdbeafe, 0x2a1c12, 0.88);
@@ -115,7 +121,6 @@ export function ObjectTurntableCanvas({
     rimLight.position.set(-2.5, 1.6, -2.0);
     scene.add(rimLight);
 
-    // Wide scratched wooden school desk surface instead of floating circular pedestal
     const deskTex = createWoodDeskMiniTexture();
     deskTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1);
     const deskGeo = new THREE.BoxGeometry(8.5, 0.2, 4.5);
@@ -126,12 +131,11 @@ export function ObjectTurntableCanvas({
     });
     const deskSlab = new THREE.Mesh(deskGeo, deskMat);
     deskSlab.position.y = -0.1;
-    deskSlab.receiveShadow = true;
     scene.add(deskSlab);
 
     const shadowTex = createContactShadowTexture();
     const shadowPlane = new THREE.Mesh(
-      new THREE.CircleGeometry(0.56, 24),
+      new THREE.CircleGeometry(0.56, 20),
       new THREE.MeshBasicMaterial({
         map: shadowTex,
         transparent: true,
@@ -160,21 +164,9 @@ export function ObjectTurntableCanvas({
       popProgress = rm ? 1 : 0;
       activeModel.scale.setScalar(rm ? 1.25 : 0.45);
       turntablePivot.add(activeModel);
+      wakeRef.current?.();
     };
     rebuildModelRef.current = setModel;
-    setModel();
-
-    const ro = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const w = Math.max(100, entry.contentRect.width);
-      const h = Math.max(100, entry.contentRect.height);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      renderer.render(scene, camera);
-    });
-    ro.observe(container);
 
     let frameId = 0;
     let disposed = false;
@@ -199,7 +191,17 @@ export function ObjectTurntableCanvas({
       frameId = window.setTimeout(poll, 5);
     }
 
+    function scheduleNext() {
+      if (disposed || document.hidden || propsRef.current.reducedMotion) return;
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        frameId = requestAnimationFrame(tick);
+      }
+    }
+
     const tick = () => {
+      frameId = 0;
       if (disposed) return;
       const now = performance.now();
       const dt = Math.min((now - lastTime) / 1000, 0.05);
@@ -227,25 +229,51 @@ export function ObjectTurntableCanvas({
       }
 
       renderer.render(scene, camera);
-      if (isSoftwareGl) {
-        afterDraw(tick);
-      } else {
-        frameId = requestAnimationFrame(tick);
+      scheduleNext();
+    };
+
+    wakeRef.current = () => {
+      if (disposed || document.hidden) return;
+      if (frameId === 0) {
+        lastTime = performance.now();
+        tick();
       }
     };
 
-    tick();
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+        frameId = 0;
+      } else {
+        wakeRef.current?.();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    setModel();
+
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const w = Math.max(100, entry.contentRect.width);
+      const h = Math.max(100, entry.contentRect.height);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      renderer.render(scene, camera);
+    });
+    ro.observe(container);
 
     return () => {
       disposed = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       ro.disconnect();
       if (activeModel) disposeObject3D(activeModel);
       disposeObject3D(deskSlab);
       disposeObject3D(shadowPlane);
-      deskTex.dispose();
-      shadowTex.dispose();
       scene.environment?.dispose();
       renderer.dispose();
     };
@@ -253,7 +281,7 @@ export function ObjectTurntableCanvas({
 
   useEffect(() => {
     rebuildModelRef.current?.();
-  }, [objectId, owner]);
+  }, [objectId, owner, reducedMotion]);
 
   return (
     <div
